@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SIH Sprint 2026</title>
+    <link rel="stylesheet" href="./style.css">
+    <!-- Modern Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,300;0,500;0,700;1,400&family=Oswald:wght@400;600;700&family=Tungsten:wght@600&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <!-- Custom Cursor -->
+    <div class="custom-cursor" id="custom-cursor">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2L12 10" stroke="#FF4655" stroke-width="2" stroke-linecap="round"/>
+        <path d="M12 14L12 22" stroke="#FF4655" stroke-width="2" stroke-linecap="round"/>
+        <path d="M2 12L10 12" stroke="#FF4655" stroke-width="2" stroke-linecap="round"/>
+        <path d="M14 12L22 12" stroke="#FF4655" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="12" cy="12" r="1.5" fill="#ECE8E1"/>
+      </svg>
+    </div>
+
+    <div class="dashboard-container">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div class="glitch-text" data-text="SIH">SIH</div>
+          <div class="subtitle">SPRINT 2026</div>
+        </div>
+        <nav class="sidebar-nav">
+          <ul id="nav-menu">
+            <li class="active"><a href="#hero"><span class="nav-num">01</span> Dashboard</a></li>
+            <li><a href="#about"><span class="nav-num">02</span> About</a></li>
+          </ul>
+        </nav>
+        <div class="sidebar-footer">
+          <div class="status-indicator"></div>
+          INITIATING PROTOCOL
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main-content">
+        <!-- Background elements -->
+        <div class="bg-vignette"></div>
+        <div class="bg-grid"></div>
+
+        <section id="hero" class="section hero">
+          <div class="hero-content">
+            <div class="hero-pretext">// SYS.ADMIN.ACCESS //</div>
+            <h1 class="hero-title">DEFY THE<br><span class="text-red">LIMITS</span></h1>
+            <p class="hero-desc">Enter the arena. Build the future. SIH Sprint 2026 Internal Hackathon.</p>
+            <button class="valorant-btn">
+              <span class="btn-text">JOIN SERVER</span>
+              <span class="btn-bg"></span>
+              <span class="btn-border"></span>
+            </button>
+          </div>
+          <div class="hero-visual">
+            <img src="/agent.png" alt="Valorant Agent" class="agent-img" id="agent-img"/>
+            <div class="visual-accent"></div>
+            <div class="visual-stats">
+              <div>VITAL_STS: <span class="text-red">STABLE</span></div>
+              <div>LOC: <span class="text-accent">MAIN_SRV</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="about" class="section about hidden">
+          <div class="section-content">
+            <div class="section-badge">INFO_LOG</div>
+            <h2 class="section-title">ABOUT <span class="text-red">SIH SPRINT</span></h2>
+            <div class="about-container">
+              <div class="about-text-box">
+                <p>The SIH Sprint 2026 is an exclusive internal hackathon designed to test the limits of your coding protocols. Just like in the tactical arena, precision, teamwork, and execution are everything. Adapt to the shifting meta, lock in your solutions, and secure the objective.</p>
+                <div class="glitch-line"></div>
+                <ul class="stats-list">
+                  <li>
+                    <span class="stat-value">24<span class="stat-unit">HR</span></span>
+                    <span class="stat-label">DURATION</span>
+                  </li>
+                  <li>
+                    <span class="stat-value">4<span class="stat-unit">MAX</span></span>
+                    <span class="stat-label">TEAM SIZE</span>
+                  </li>
+                  <li>
+                    <span class="stat-value">1<span class="stat-unit">OBJ</span></span>
+                    <span class="stat-label">GOAL</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

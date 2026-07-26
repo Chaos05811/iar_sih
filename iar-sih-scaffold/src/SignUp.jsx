@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import AuthLayout from './AuthLayout';
-import { EyeIcon, EyeOffIcon } from './icons';
+import { EyeIcon, EyeOffIcon } from './AuthIcons';
 import './auth.css';
 
 export default function SignUp({ onSubmit, onSwitchToSignIn }) {

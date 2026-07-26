@@ -1,22 +1,19 @@
 import React from 'react';
-import bgImage from './auth backgorunt.png';
+import { Link } from 'react-router-dom';
+import bgImage from './assets/auth backgorunt.png';
 import './auth.css';
 
 /**
  * Shared shell for the auth pages.
  * - Login panel sits on the RIGHT side of the screen
  * - Background image is fully visible (no dimming overlay)
- * - Scanline animation sits on the absolute top layer
  */
 export default function AuthLayout({ eyebrow, title, subtitle, children, footer }) {
   return (
     <div className="va-shell" style={{ backgroundImage: `url(${bgImage})` }}>
-      {/* Scanline on top layer — z-index highest */}
-      <div className="va-scanline" />
-
-      <div className="va-brand">
+      <Link to="/" className="va-brand" style={{ textDecoration: 'none' }}>
         <span className="va-brand-mark">//</span>SIH SPRINT<span className="va-brand-year"> 2026</span>
-      </div>
+      </Link>
 
       <div className="va-stage">
         <div className="va-panel">

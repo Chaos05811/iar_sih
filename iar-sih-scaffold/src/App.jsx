@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import LandingPage from './LandingPage';
 import SignIn from './SignIn';
 import SignUp from './SignUp';
+import Homepage from './components/Homepage';
 
 function SignInRoute() {
   const navigate = useNavigate();
@@ -11,7 +12,7 @@ function SignInRoute() {
       onSwitchToSignUp={() => navigate('/signup')}
       onSubmit={(data) => {
         console.log('Sign in:', data);
-        navigate('/');
+        navigate('/home');
       }}
     />
   );
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/signin" element={<SignInRoute />} />
         <Route path="/signup" element={<SignUpRoute />} />
+        <Route path="/home" element={<Homepage />} />
       </Routes>
     </BrowserRouter>
   );

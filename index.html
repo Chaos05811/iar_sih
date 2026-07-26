@@ -2293,45 +2293,65 @@
           <h1 class="va-title">AGENT ENLISTMENT</h1>
           <p class="va-subtitle">Create your profile to join SIH Sprint 2026.</p>
 
-          <form class="va-form" onsubmit="event.preventDefault();" novalidate>
+          <form class="va-form" id="signUpForm" novalidate>
             <div class="va-grid-2">
               <label class="va-field">
-                <span class="va-label">Full Name</span>
-                <input class="va-input hoverable" type="text" name="fullName" placeholder="Your name" autocomplete="name">
+                <span class="va-label">First Name</span>
+                <input class="va-input hoverable" type="text" name="firstName" placeholder="Jett" autocomplete="given-name" required>
               </label>
               <label class="va-field">
-                <span class="va-label">Team Name</span>
-                <input class="va-input hoverable" type="text" name="teamName" placeholder="Optional">
+                <span class="va-label">Last Name</span>
+                <input class="va-input hoverable" type="text" name="lastName" placeholder="Han" autocomplete="family-name" required>
+              </label>
+            </div>
+
+            <div class="va-grid-2">
+              <label class="va-field">
+                <span class="va-label">Phone Number</span>
+                <input class="va-input hoverable" type="tel" name="phone" placeholder="+91" autocomplete="tel" required>
+              </label>
+              <label class="va-field">
+                <span class="va-label">Gender</span>
+                <div class="va-select-wrap">
+                  <select class="va-input va-select hoverable" name="gender" required>
+                    <option value="" disabled selected>Select Gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                  </select>
+                </div>
               </label>
             </div>
 
             <label class="va-field">
-              <span class="va-label">Email</span>
-              <input class="va-input hoverable" type="email" name="email" placeholder="agent@sih-sprint.in" autocomplete="email">
+              <span class="va-label">Email address</span>
+              <input class="va-input hoverable" type="email" name="email" placeholder="student@iar.ac.in" autocomplete="email" required>
             </label>
 
             <div class="va-grid-2">
               <label class="va-field">
                 <span class="va-label">Password</span>
                 <div class="va-input-wrap">
-                  <input class="va-input hoverable" type="password" name="password" placeholder="••••••••" autocomplete="new-password">
+                  <input class="va-input hoverable" type="password" name="password" placeholder="••••••••" autocomplete="new-password" required>
                   <button type="button" class="va-eye hoverable" aria-label="Show password">
                     <svg class="eye-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#icon-eye"/></svg>
                     <svg class="eye-off-icon" width="20" height="20" viewBox="0 0 24 24" style="display: none;"><use href="#icon-eye-off"/></svg>
                   </button>
                 </div>
+                <div class="va-helper-text" style="font-size: 10px; color: #8a96a3; margin-top: 4px; letter-spacing: 0.5px;">* Must be 8 characters long, 1 capital, 1 number</div>
               </label>
               <label class="va-field">
                 <span class="va-label">Confirm Password</span>
-                <input class="va-input hoverable" type="password" name="confirmPassword" placeholder="••••••••" autocomplete="new-password">
+                <input class="va-input hoverable" type="password" name="confirmPassword" placeholder="••••••••" autocomplete="new-password" required>
               </label>
             </div>
 
             <label class="va-check hoverable">
-              <input type="checkbox" name="agree">
+              <input type="checkbox" name="agree" required>
               <span class="va-checkbox"></span>
               I ACCEPT THE SPRINT RULES &amp; CODE OF CONDUCT
             </label>
+            
+            <p id="signUpError" class="va-error" style="display: none;"></p>
 
             <button type="submit" class="va-btn hoverable">
               LOCK IN
@@ -2745,6 +2765,67 @@
             }
          });
       });
+
+      /* ---------------------------------------------------------
+         FORM VALIDATION LOGIC
+         --------------------------------------------------------- */
+      var signUpForm = document.getElementById('signUpForm');
+      var signUpError = document.getElementById('signUpError');
+      if (signUpForm) {
+        signUpForm.addEventListener('submit', function(e) {
+          e.preventDefault();
+          signUpError.style.display = 'none';
+          signUpError.textContent = '';
+          
+          var fd = new FormData(signUpForm);
+          var email = fd.get('email') || '';
+          var password = fd.get('password') || '';
+          var confirm = fd.get('confirmPassword') || '';
+          var firstName = fd.get('firstName');
+          var lastName = fd.get('lastName');
+          var phone = fd.get('phone');
+          var gender = fd.get('gender');
+          var agree = fd.get('agree');
+          
+          if (!firstName || !lastName || !phone || !gender || !email || !password || !confirm) {
+             signUpError.textContent = 'FILL IN ALL REQUIRED FIELDS.';
+             signUpError.style.display = 'block';
+             return;
+          }
+          
+          var sanitizedEmail = email.trim().toLowerCase();
+          if (!sanitizedEmail.endsWith('@iar.ac.in')) {
+             signUpError.textContent = 'ACCESS DENIED: EMAIL MUST END WITH @IAR.AC.IN';
+             signUpError.style.display = 'block';
+             return;
+          }
+          
+          // Password check: exactly 8 characters, at least 1 capital, 1 number
+          var passwordRegex = /^(?=.*[A-Z])(?=.*\d).{8}$/;
+          if (!passwordRegex.test(password)) {
+             signUpError.textContent = 'INVALID PASSWORD: MUST BE EXACTLY 8 CHARACTERS CONTAINING AT LEAST ONE CAPITAL LETTER AND ONE DIGIT.';
+             signUpError.style.display = 'block';
+             return;
+          }
+
+          if (password !== confirm) {
+             signUpError.textContent = 'PASSWORDS DO NOT MATCH.';
+             signUpError.style.display = 'block';
+             return;
+          }
+          
+          if (!agree) {
+             signUpError.textContent = 'ACCEPT THE SPRINT RULES TO CONTINUE.';
+             signUpError.style.display = 'block';
+             return;
+          }
+          
+          signUpError.style.color = '#4ce0e0';
+          signUpError.textContent = 'VALIDATION SUCCESS. FIREBASE UPLINK PENDING...';
+          signUpError.style.display = 'block';
+          // Future: Send to Firebase here
+        });
+      }
 
     })();
   </script>

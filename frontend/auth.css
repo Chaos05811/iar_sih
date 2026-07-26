@@ -216,6 +216,28 @@
   background: rgba(255, 70, 85, 0.05);
 }
 
+.va-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.va-select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.va-select-wrap::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--va-gray);
+  border-bottom: 2px solid var(--va-gray);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
 .va-input-wrap {
   position: relative;
   display: flex;

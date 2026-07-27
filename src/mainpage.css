@@ -6,6 +6,7 @@ html, body, #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  background: transparent;
 }
 ::-webkit-scrollbar { width: 0; height: 0; }
 * { scrollbar-width: none; -ms-overflow-style: none; }
@@ -27,7 +28,7 @@ html, body, #root {
   position: relative;
   height: 100%;
   width: 100%;
-  background: var(--mp-void);
+  background: transparent;
   color: var(--mp-paper);
   font-family: 'Inter', sans-serif;
   overflow: hidden;
@@ -40,33 +41,13 @@ html, body, #root {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: radial-gradient(60% 60% at 72% 30%, rgba(47, 224, 201, 0.08), transparent 65%),
-    radial-gradient(50% 50% at 15% 85%, rgba(255, 59, 84, 0.07), transparent 70%),
-    linear-gradient(180deg, #0f2a38 0%, #0a1e29 32%, #071620 62%, #050c11 100%);
+  background: transparent;
 }
 .mp-bg-grid {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  opacity: 0.16;
-  background-image: linear-gradient(var(--mp-line-soft) 1px, transparent 1px),
-    linear-gradient(90deg, var(--mp-line-soft) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(75% 65% at 70% 30%, black, transparent 85%);
+  display: none;
 }
 .mp-scan {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 130px;
-  top: -130px;
-  z-index: 0;
-  background: linear-gradient(180deg, transparent, rgba(47, 224, 201, 0.05), transparent);
-  animation: mp-scan-sweep 10s linear infinite;
-}
-@keyframes mp-scan-sweep {
-  0% { transform: translateY(0); }
-  100% { transform: translateY(calc(100vh + 130px)); }
+  display: none;
 }
 
 /* ---------------- Body ---------------- */

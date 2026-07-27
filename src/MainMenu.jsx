@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import './mainmenu.css';
 import CompetitivePage from './CompetitivePage';
+import videoSrc from './DUELISTS __ Official Launch Cinematic Trailer - VALORANT_1080p.mp4';
+import bg1 from './background1.png';
+import bg3 from './background3.jpeg';
+import bg22 from './background22.png';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home' },
   { id: 'squad', label: 'Squad' },
-  { id: 'tracks', label: 'Tracks' },
+  { id: 'openworld', label: 'Openworld' },
   { id: 'leaderboard', label: 'Leaderboard' },
 ];
 
@@ -27,7 +31,7 @@ function NavIcon({ id }) {
           <path d="M16 14.2c2.5.4 4.4 2.5 4.9 5.8" />
         </svg>
       );
-    case 'tracks':
+    case 'openworld':
       return (
         <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M5 3v18" />
@@ -80,10 +84,24 @@ export default function MainMenu({ playerName = 'Guest Operative' }) {
   const rightNavItems = NAV_ITEMS.slice(activeIndex + 1);
   const activeNavItem = NAV_ITEMS[activeIndex];
 
+  let bgContent = null;
+  if (activeTab === 'home') {
+    bgContent = <div className="mm-bg" style={{ backgroundImage: `url(${bg1})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />;
+  } else if (activeTab === 'squad') {
+    bgContent = <div className="mm-bg" style={{ backgroundImage: `url(${bg3})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />;
+  } else if (activeTab === 'openworld') {
+    bgContent = <div className="mm-bg" style={{ backgroundImage: `url(${bg22})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />;
+  } else if (activeTab === 'leaderboard') {
+    bgContent = (
+      <div className="mm-bg" style={{ background: '#000' }}>
+        <video src={videoSrc} autoPlay loop muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      </div>
+    );
+  }
+
   return (
     <div className="mm-shell">
-      <div className="mm-bg" />
-      <div className="mm-bg-grid" />
+      {bgContent}
 
       {/* ---------------- Top bar ---------------- */}
       <header className="mm-topbar">
@@ -140,7 +158,7 @@ export default function MainMenu({ playerName = 'Guest Operative' }) {
 
       {/* ---------------- Body ---------------- */}
       <div className="mm-body">
-        <main className={`mm-stage${(activeTab === 'home' || activeTab === 'squad' || activeTab === 'tracks') ? ' is-iframe' : ''}`}>
+        <main className={`mm-stage${(activeTab === 'home' || activeTab === 'squad' || activeTab === 'openworld') ? ' is-iframe' : ''}`}>
           {activeTab === 'home' ? (
             <iframe
               src="/home-nested"
@@ -153,20 +171,21 @@ export default function MainMenu({ playerName = 'Guest Operative' }) {
               style={{ width: '100%', flex: 1, border: 'none', display: 'block' }}
               title="Competitive Squad"
             />
-          ) : activeTab === 'tracks' ? (
+          ) : activeTab === 'openworld' ? (
             <iframe
               src="/tracks-nested"
               style={{ width: '100%', flex: 1, border: 'none', display: 'block' }}
               title="Operative Market"
             />
+          ) : activeTab === 'leaderboard' ? (
+            <div className="mm-stage-placeholder" style={{ opacity: 0 }}>
+              <span className="eyebrow">// Operative Select</span>
+              <h2>Player Card Coming Here</h2>
+            </div>
           ) : (
             <div className="mm-stage-placeholder">
               <span className="eyebrow">// Operative Select</span>
               <h2>Player Card Coming Here</h2>
-              <p>
-                This is the reserved stage for player-card selection — brief me on it whenever you&rsquo;re
-                ready and it slots in right here.
-              </p>
             </div>
           )}
         </main>

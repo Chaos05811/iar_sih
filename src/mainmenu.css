@@ -34,19 +34,10 @@ html, body, #root {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: radial-gradient(60% 60% at 72% 30%, rgba(47, 224, 201, 0.08), transparent 65%),
-    radial-gradient(50% 50% at 15% 85%, rgba(255, 59, 84, 0.07), transparent 70%),
-    linear-gradient(180deg, #0f2a38 0%, #0a1e29 32%, #071620 62%, #050c11 100%);
 }
 
 .mm-bg-grid {
-  position: absolute;
-  inset: 0;
-  opacity: 0.16;
-  background-image: linear-gradient(var(--mm-line-soft) 1px, transparent 1px),
-    linear-gradient(90deg, var(--mm-line-soft) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(75% 65% at 70% 30%, black, transparent 85%);
+  display: none;
 }
 
 /* ---------------- Top bar ---------------- */
@@ -60,7 +51,6 @@ html, body, #root {
   justify-content: space-between;
   padding: 0 clamp(20px, 4vw, 44px);
   background: transparent;
-  backdrop-filter: blur(8px);
 }
 
 .mm-brand {
@@ -99,7 +89,7 @@ html, body, #root {
   display: flex;
   align-items: stretch;
   height: 100%;
-  background: rgba(20, 38, 51, 0.85);
+  background: transparent;
   position: relative;
   z-index: 1;
 }
@@ -358,8 +348,7 @@ html, body, #root {
   justify-content: space-between;
   gap: 20px;
   padding: 14px clamp(20px, 4vw, 44px);
-  background: rgba(10, 13, 18, 0.78);
-  backdrop-filter: blur(10px);
+  background: transparent;
   border-top: 1px solid var(--mm-line-soft);
 }
 

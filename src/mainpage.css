@@ -1,0 +1,361 @@
+/* Font faces already loaded once in index.html (Chakra Petch, Rajdhani, Inter). */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+::-webkit-scrollbar { width: 0; height: 0; }
+* { scrollbar-width: none; -ms-overflow-style: none; }
+
+/* ---------------- Theme: matched 1:1 to competitive.css / operativemarket.css ---------------- */
+.mp-shell {
+  --mp-red: #ff3b54;
+  --mp-cyan: #2fe0c9;
+  --mp-void: #0a141c;
+  --mp-void-2: #0d1d29;
+  --mp-panel: #142633;
+  --mp-panel-2: #1a3040;
+  --mp-line: #2a4656;
+  --mp-line-soft: #16262f;
+  --mp-paper: #edeff3;
+  --mp-mist: #8798a6;
+  --mp-mist-dim: #56707f;
+
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background: var(--mp-void);
+  color: var(--mp-paper);
+  font-family: 'Inter', sans-serif;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------- Background ---------------- */
+.mp-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(60% 60% at 72% 30%, rgba(47, 224, 201, 0.08), transparent 65%),
+    radial-gradient(50% 50% at 15% 85%, rgba(255, 59, 84, 0.07), transparent 70%),
+    linear-gradient(180deg, #0f2a38 0%, #0a1e29 32%, #071620 62%, #050c11 100%);
+}
+.mp-bg-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.16;
+  background-image: linear-gradient(var(--mp-line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mp-line-soft) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(75% 65% at 70% 30%, black, transparent 85%);
+}
+.mp-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 130px;
+  top: -130px;
+  z-index: 0;
+  background: linear-gradient(180deg, transparent, rgba(47, 224, 201, 0.05), transparent);
+  animation: mp-scan-sweep 10s linear infinite;
+}
+@keyframes mp-scan-sweep {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(calc(100vh + 130px)); }
+}
+
+/* ---------------- Body ---------------- */
+.mp-body {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 28px clamp(20px, 4vw, 44px);
+  overflow-y: auto;
+}
+
+/* ---------------- Profile card ---------------- */
+.mp-profile-card {
+  flex: 0 0 260px;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 20px 22px;
+  background: linear-gradient(160deg, var(--mp-panel), var(--mp-panel-2));
+  border: 1px solid var(--tier-color, var(--mp-line));
+  clip-path: polygon(0 16px, 16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+}
+
+.mp-avatar-wrap {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 2px;
+}
+.mp-avatar {
+  width: 84px;
+  height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--tier-color, var(--mp-line));
+  clip-path: polygon(0 12px, 12px 0, 100% 0, 100% 100%, 0 100%);
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: 0.03em;
+  color: var(--mp-paper);
+}
+.mp-tier-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tier-color);
+  color: var(--mp-void);
+  border: 2px solid var(--mp-panel-2);
+  border-radius: 50%;
+}
+.mp-tier-badge svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mp-name {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.15rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--mp-paper);
+  line-height: 1.2;
+  text-align: center;
+}
+.mp-tag {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: var(--mp-mist);
+}
+
+.mp-tier-pill {
+  margin-top: 6px;
+  padding: 5px 14px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tier-color);
+  background: color-mix(in srgb, var(--tier-color) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tier-color) 40%, transparent);
+}
+
+.mp-rep {
+  width: 100%;
+  margin-top: 12px;
+}
+.mp-rep-head {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mp-mist);
+  margin-bottom: 6px;
+}
+.mp-rep-track {
+  width: 100%;
+  height: 6px;
+  background: var(--mp-void-2);
+  border: 1px solid var(--mp-line-soft);
+}
+.mp-rep-fill {
+  height: 100%;
+  background: var(--tier-color);
+  box-shadow: 0 0 8px var(--tier-color);
+  transition: width 0.4s ease;
+}
+
+.mp-squad-status {
+  margin-top: 10px;
+  padding: 6px 12px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mp-mist-dim);
+  border: 1px dashed var(--mp-line);
+}
+
+/* ---------------- Registration info panel ---------------- */
+.mp-info-panel {
+  flex: 0 1 460px;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 16, 22, 0.4);
+  border: 1px solid var(--mp-line-soft);
+  clip-path: polygon(0 16px, 16px 0, 100% 0, 100% 100%, 0 100%);
+}
+.mp-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px 22px;
+  padding: 28px 26px;
+}
+.mp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mp-field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mp-mist-dim);
+}
+.mp-field-label svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  color: var(--mp-cyan);
+}
+
+/* Registration values styled like the SignUp form's va-input fields */
+.mp-input {
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--mp-void-2);
+  border: 1px solid var(--mp-line-soft);
+  border-radius: 4px;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.85rem;
+  color: var(--mp-paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.mp-input:focus {
+  border-color: var(--mp-cyan);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mp-cyan) 20%, transparent);
+}
+.mp-input[readonly] {
+  cursor: default;
+}
+
+/* ---------------- Breathing room ---------------- */
+.mp-spacer {
+  flex: 1 1 auto;
+  min-width: 24px;
+}
+
+/* ---------------- Small, elegant primary actions ---------------- */
+.mp-cta-group {
+  flex: 0 0 auto;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mp-cta-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 19px 40px;
+  border: none;
+  cursor: pointer;
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #0a0d12;
+  white-space: nowrap;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+.mp-cta-btn svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+}
+.mp-cta-btn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+.mp-cta-create {
+  background: var(--mp-red);
+}
+.mp-cta-join {
+  background: var(--mp-cyan);
+}
+
+/* ---------------- Responsive ---------------- */
+@media (max-width: 1150px) {
+  .mp-body {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .mp-spacer {
+    display: none;
+  }
+  .mp-info-panel {
+    flex: 1 1 100%;
+    order: 2;
+  }
+  .mp-profile-card {
+    order: 1;
+  }
+  .mp-cta-group {
+    order: 3;
+    flex-direction: row;
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 640px) {
+  .mp-field-grid {
+    grid-template-columns: 1fr;
+  }
+  .mp-profile-card {
+    flex: 1 1 100%;
+  }
+  .mp-cta-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mp-title-block .eyebrow,
+  .mp-server-status span:not(.dot) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-scan {
+    animation: none;
+  }
+}

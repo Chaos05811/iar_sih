@@ -1,29 +1,57 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './competitive.css';
+import {
+  approveJoinRequest,
+  cancelJoinRequest,
+  createTeam,
+  getTeam,
+  loadMyTeam,
+  rejectJoinRequest,
+  requestJoinTeam,
+  syncMyTeamFromRegistry,
+} from './teamStore';
 
 const SQUAD_SIZE = 6;
 
-/**
- * Mock roster shown as suggestions. User can only Accept or Reject —
- * no manual search. Rejected players disappear from the list.
- */
 const MOCK_PLAYERS = [
-  { id: 'p1', name: 'Aarav Mehta',    tag: 'aarav#0421',  role: 'Full-Stack' },
-  { id: 'p2', name: 'Isha Kulkarni',  tag: 'isha#1190',   role: 'UI / UX'    },
-  { id: 'p3', name: 'Rohan Deshmukh', tag: 'rohan#3387',  role: 'ML / AI'    },
-  { id: 'p4', name: 'Simran Kaur',    tag: 'simran#7765', role: 'Backend'    },
-  { id: 'p5', name: 'Vivaan Shah',    tag: 'vivaan#2290', role: 'DevOps'     },
-  { id: 'p6', name: 'Ananya Rao',     tag: 'ananya#5541', role: 'Data'       },
-  { id: 'p7', name: 'Kabir Singh',    tag: 'kabir#8802',  role: 'Frontend'   },
-  { id: 'p8', name: 'Meera Iyer',     tag: 'meera#4413',  role: 'Product'    },
+  { id: 'p1', name: 'Aarav Mehta', tag: 'aarav#0421', role: 'Full-Stack' },
+  { id: 'p2', name: 'Isha Kulkarni', tag: 'isha#1190', role: 'UI / UX' },
+  { id: 'p3', name: 'Rohan Deshmukh', tag: 'rohan#3387', role: 'ML / AI' },
+  { id: 'p4', name: 'Simran Kaur', tag: 'simran#7765', role: 'Backend' },
+  { id: 'p5', name: 'Vivaan Shah', tag: 'vivaan#2290', role: 'DevOps' },
+  { id: 'p6', name: 'Ananya Rao', tag: 'ananya#5541', role: 'Data' },
+  { id: 'p7', name: 'Kabir Singh', tag: 'kabir#8802', role: 'Frontend' },
+  { id: 'p8', name: 'Meera Iyer', tag: 'meera#4413', role: 'Product' },
 ];
 
 function initialsOf(name) {
-  return name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+  return String(name || 'OP')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 }
 
 function emptySlot() {
   return { status: 'empty' };
+}
+
+function slotsFromTeam(team, playerName) {
+  const arr = Array.from({ length: SQUAD_SIZE }, emptySlot);
+  (team?.members || []).slice(0, SQUAD_SIZE).forEach((m, i) => {
+    arr[i] = {
+      status: 'filled',
+      isHost: !!m.isLeader,
+      player: {
+        id: m.id,
+        name: m.name || playerName,
+        tag: m.isLeader ? 'lead#0001' : `op#${String(i).padStart(4, '0')}`,
+        role: m.role || (m.isLeader ? 'Team Lead' : 'Operative'),
+      },
+    };
+  });
+  return arr;
 }
 
 function BackIcon() {
@@ -74,24 +102,104 @@ function HourglassIcon() {
   );
 }
 
-export default function CompetitivePage({ playerName = 'Guest Operative', onBack = () => {}, isNested = false }) {
+function ShieldIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z" />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="9" width="11" height="11" rx="1" />
+      <path d="M5 15V5h10" />
+    </svg>
+  );
+}
+
+function resolvePhase(initialIntent, myTeam) {
+  if (myTeam?.status === 'pending') return 'waiting';
+  if (myTeam?.status === 'active') return 'roster';
+  if (initialIntent === 'join') return 'join';
+  return 'create';
+}
+
+/**
+ * Squad / team screen — create or join a team, then run the competitive
+ * roster. Leaders keep full Accept / Reject / Approval controls.
+ * Members only view the roster.
+ */
+export default function CompetitivePage({
+  playerName = 'Guest Operative',
+  playerId = 'player:guest',
+  initialIntent = null,
+  onBack = () => {},
+  isNested = false,
+}) {
+  const [myTeam, setMyTeam] = useState(() => syncMyTeamFromRegistry(playerId) || loadMyTeam());
+  const [phase, setPhase] = useState(() => resolvePhase(initialIntent, syncMyTeamFromRegistry(playerId) || loadMyTeam()));
+  const [teamNameInput, setTeamNameInput] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [formError, setFormError] = useState('');
+  const [createdCode, setCreatedCode] = useState(myTeam?.code || '');
+  const [createdName, setCreatedName] = useState(myTeam?.teamName || '');
+  const [copied, setCopied] = useState(false);
+  const [teamSnapshot, setTeamSnapshot] = useState(() => (myTeam ? getTeam(myTeam.code) : null));
+
   const [slots, setSlots] = useState(() => {
+    const team = myTeam ? getTeam(myTeam.code) : null;
+    if (team) return slotsFromTeam(team, playerName);
     const arr = Array.from({ length: SQUAD_SIZE }, emptySlot);
     arr[0] = {
       status: 'filled',
       isHost: true,
-      player: { id: 'host', name: playerName, tag: 'you#0001', role: 'Squad Lead' },
+      player: { id: playerId, name: playerName, tag: 'you#0001', role: 'Team Lead' },
     };
     return arr;
   });
 
-  // IDs rejected by the user — hidden from suggestion list
   const [rejectedIds, setRejectedIds] = useState([]);
-
-  // 'idle' | 'waiting'
   const [approvalState, setApprovalState] = useState('idle');
-
   const pendingTimers = useRef({});
+  const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
+
+  const refreshTeam = useCallback((options = {}) => {
+    const { syncSlots = false } = options;
+    const synced = syncMyTeamFromRegistry(playerId);
+    setMyTeam(synced);
+    if (!synced) {
+      setTeamSnapshot(null);
+      return synced;
+    }
+    const team = getTeam(synced.code);
+    setTeamSnapshot(team);
+    if (synced.status === 'active' && team) {
+      setPhase('roster');
+      // Leaders keep local Accept/Reject roster; only force-sync on first load.
+      // Members always mirror the registry roster.
+      if (synced.role === 'member' || syncSlots) {
+        setSlots(slotsFromTeam(team, playerName));
+      }
+    } else if (synced.status === 'pending') {
+      setPhase('waiting');
+    }
+    return synced;
+  }, [playerId, playerName]);
+
+  useEffect(() => {
+    refreshTeam({ syncSlots: true });
+  }, [refreshTeam, initialIntent]);
+
+  // Poll registry while waiting / for live join-request updates
+  useEffect(() => {
+    if (phase !== 'waiting' && phase !== 'roster') return undefined;
+    const id = setInterval(() => {
+      refreshTeam();
+    }, 1200);
+    return () => clearInterval(id);
+  }, [phase, refreshTeam]);
 
   useEffect(() => {
     return () => {
@@ -99,17 +207,92 @@ export default function CompetitivePage({ playerName = 'Guest Operative', onBack
     };
   }, []);
 
-  const addedIds    = slots.filter((s) => s.status !== 'empty').map((s) => s.player.id);
+  const addedIds = slots.filter((s) => s.status !== 'empty').map((s) => s.player.id);
   const filledCount = slots.filter((s) => s.status === 'filled').length;
-  const emptyCount  = slots.filter((s) => s.status === 'empty').length;
-  const squadFull   = filledCount === SQUAD_SIZE;
+  const emptyCount = slots.filter((s) => s.status === 'empty').length;
+  const squadFull = filledCount === SQUAD_SIZE;
 
-  // Suggestions: not in squad, not rejected
-  const suggestions = MOCK_PLAYERS.filter(
-    (p) => !addedIds.includes(p.id) && !rejectedIds.includes(p.id)
+  const suggestions = useMemo(
+    () => MOCK_PLAYERS.filter((p) => !addedIds.includes(p.id) && !rejectedIds.includes(p.id)),
+    [addedIds, rejectedIds]
   );
 
+  const pendingRequests = teamSnapshot?.pending || [];
+  const titleName = myTeam?.teamName || createdName || 'Competitive';
+
+  function handleCreateTeam(e) {
+    e.preventDefault();
+    setFormError('');
+    const name = teamNameInput.trim();
+    if (name.length < 2) {
+      setFormError('Enter a team name (at least 2 characters).');
+      return;
+    }
+    if (name.length > 24) {
+      setFormError('Team name must be 24 characters or fewer.');
+      return;
+    }
+    const { team, myTeam: next } = createTeam({ name, playerId, playerName });
+    setMyTeam(next);
+    setTeamSnapshot(team);
+    setCreatedCode(team.code);
+    setCreatedName(team.name);
+    setSlots(slotsFromTeam(team, playerName));
+    setPhase('created');
+  }
+
+  function handleContinueToRoster() {
+    setPhase('roster');
+  }
+
+  function handleJoinRequest(e) {
+    e.preventDefault();
+    setFormError('');
+    const result = requestJoinTeam({
+      code: joinCodeInput,
+      playerId,
+      playerName,
+    });
+    if (!result.ok) {
+      setFormError(result.error);
+      return;
+    }
+    setMyTeam(result.myTeam);
+    setTeamSnapshot(result.team);
+    setCreatedName(result.team.name);
+    if (result.alreadyMember || result.myTeam.status === 'active') {
+      setSlots(slotsFromTeam(result.team, playerName));
+      setPhase('roster');
+      return;
+    }
+    setPhase('waiting');
+  }
+
+  function handleCancelWait() {
+    cancelJoinRequest(playerId);
+    setMyTeam(null);
+    setTeamSnapshot(null);
+    setJoinCodeInput('');
+    setPhase('join');
+  }
+
+  function handleApproveRequest(requesterId) {
+    if (!myTeam?.code) return;
+    const result = approveJoinRequest(myTeam.code, requesterId);
+    if (result.ok) {
+      setTeamSnapshot(result.team);
+      setSlots(slotsFromTeam(result.team, playerName));
+    }
+  }
+
+  function handleRejectRequest(requesterId) {
+    if (!myTeam?.code) return;
+    const result = rejectJoinRequest(myTeam.code, requesterId);
+    if (result.ok) setTeamSnapshot(result.team);
+  }
+
   function handleAccept(player) {
+    if (!isLeader) return;
     const idx = slots.findIndex((s) => s.status === 'empty');
     if (idx === -1) return;
 
@@ -124,11 +307,13 @@ export default function CompetitivePage({ playerName = 'Guest Operative', onBack
     pendingTimers.current[idx] = t;
   }
 
-  function handleReject(playerId) {
-    setRejectedIds((prev) => [...prev, playerId]);
+  function handleReject(playerIdToReject) {
+    if (!isLeader) return;
+    setRejectedIds((prev) => [...prev, playerIdToReject]);
   }
 
   function handleRemove(idx) {
+    if (!isLeader) return;
     if (pendingTimers.current[idx]) {
       clearTimeout(pendingTimers.current[idx]);
       delete pendingTimers.current[idx];
@@ -137,19 +322,245 @@ export default function CompetitivePage({ playerName = 'Guest Operative', onBack
   }
 
   function handleAskApproval() {
-    if (!squadFull || approvalState === 'waiting') return;
+    if (!isLeader || !squadFull || approvalState === 'waiting') return;
     setApprovalState('waiting');
   }
 
-  const squadPlayers = slots.filter((s) => s.status === 'filled').map((s) => s.player);
+  async function handleCopyCode() {
+    try {
+      await navigator.clipboard.writeText(createdCode || myTeam?.code || '');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
 
+  const shellClass = `cq-shell ${isNested ? 'cq-nested' : ''}`;
+
+  /* ---------- CREATE TEAM ---------- */
+  if (phase === 'create') {
+    return (
+      <div className={shellClass}>
+        <div className="cq-bg" />
+        <div className="cq-bg-grid" />
+        <header className="cq-topbar">
+          {!isNested && (
+            <button type="button" className="cq-back" onClick={onBack}>
+              <BackIcon />
+              <span>Menu</span>
+            </button>
+          )}
+          <div className="cq-title-block">
+            <span className="eyebrow">// Team Protocol</span>
+            <h1>Create Team</h1>
+          </div>
+          <div className="cq-party-count">
+            <span className="label">Slots</span>
+            <span className="value">0/{SQUAD_SIZE}</span>
+          </div>
+        </header>
+
+        <main className="cq-gate">
+          <form className="cq-gate-panel" onSubmit={handleCreateTeam}>
+            <span className="cq-gate-eyebrow">// Establish Command</span>
+            <h2>Name Your Team</h2>
+            <p className="cq-gate-copy">
+              Create a squad identity. You become Team Lead with full roster control.
+            </p>
+            <label className="cq-gate-field">
+              <span>Team Name</span>
+              <input
+                value={teamNameInput}
+                onChange={(e) => setTeamNameInput(e.target.value)}
+                placeholder="e.g. NIGHT OPERATORS"
+                maxLength={24}
+                autoFocus
+              />
+            </label>
+            {formError && <div className="cq-gate-error">{formError}</div>}
+            <button type="submit" className="cq-gate-btn cq-gate-btn--primary">
+              <ShieldIcon />
+              Create Team
+            </button>
+            <button
+              type="button"
+              className="cq-gate-btn cq-gate-btn--ghost"
+              onClick={() => {
+                setFormError('');
+                setPhase('join');
+              }}
+            >
+              Have a code? Join instead
+            </button>
+          </form>
+        </main>
+      </div>
+    );
+  }
+
+  /* ---------- TEAM CREATED SUCCESS ---------- */
+  if (phase === 'created') {
+    return (
+      <div className={shellClass}>
+        <div className="cq-bg" />
+        <div className="cq-bg-grid" />
+        <header className="cq-topbar">
+          <div className="cq-title-block">
+            <span className="eyebrow">// Team Online</span>
+            <h1>{createdName}</h1>
+          </div>
+          <div className="cq-party-count">
+            <span className="label">Squad</span>
+            <span className="value">1/{SQUAD_SIZE}</span>
+          </div>
+        </header>
+
+        <main className="cq-gate">
+          <div className="cq-gate-panel cq-gate-panel--success">
+            <span className="cq-gate-eyebrow">// Protocol Complete</span>
+            <h2>Team Created Successfully</h2>
+            <p className="cq-gate-copy">
+              Save this team code and share it with teammates so they can request to join.
+            </p>
+            <div className="cq-code-block">
+              <span className="cq-code-label">Team Code</span>
+              <span className="cq-code-value">{createdCode}</span>
+              <button type="button" className="cq-code-copy" onClick={handleCopyCode}>
+                <CopyIcon />
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <p className="cq-gate-note">
+              Note: Keep this code private to your squad. Teammates will wait for your approval after
+              requesting to join.
+            </p>
+            <button type="button" className="cq-gate-btn cq-gate-btn--primary" onClick={handleContinueToRoster}>
+              Enter Squad Builder
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  /* ---------- JOIN TEAM ---------- */
+  if (phase === 'join') {
+    return (
+      <div className={shellClass}>
+        <div className="cq-bg" />
+        <div className="cq-bg-grid" />
+        <header className="cq-topbar">
+          {!isNested && (
+            <button type="button" className="cq-back" onClick={onBack}>
+              <BackIcon />
+              <span>Menu</span>
+            </button>
+          )}
+          <div className="cq-title-block">
+            <span className="eyebrow">// Team Protocol</span>
+            <h1>Join Team</h1>
+          </div>
+          <div className="cq-party-count">
+            <span className="label">Access</span>
+            <span className="value">Member</span>
+          </div>
+        </header>
+
+        <main className="cq-gate">
+          <form className="cq-gate-panel" onSubmit={handleJoinRequest}>
+            <span className="cq-gate-eyebrow">// Request Entry</span>
+            <h2>Enter Team Code</h2>
+            <p className="cq-gate-copy">
+              Enter any team code to join. Until the backend is connected, codes are accepted locally
+              and you enter as a member.
+            </p>
+            <label className="cq-gate-field">
+              <span>Team Code</span>
+              <input
+                value={joinCodeInput}
+                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                placeholder="SIH-XXXXXX"
+                maxLength={12}
+                autoFocus
+              />
+            </label>
+            {formError && <div className="cq-gate-error">{formError}</div>}
+            <button type="submit" className="cq-gate-btn cq-gate-btn--primary">
+              <HourglassIcon />
+              Request to Join
+            </button>
+            <button
+              type="button"
+              className="cq-gate-btn cq-gate-btn--ghost"
+              onClick={() => {
+                setFormError('');
+                setPhase('create');
+              }}
+            >
+              Need a team? Create one
+            </button>
+          </form>
+        </main>
+      </div>
+    );
+  }
+
+  /* ---------- WAITING FOR LEADER APPROVAL ---------- */
+  if (phase === 'waiting') {
+    return (
+      <div className={shellClass}>
+        <div className="cq-bg" />
+        <div className="cq-bg-grid" />
+        <header className="cq-topbar">
+          <div className="cq-title-block">
+            <span className="eyebrow">// Join Request</span>
+            <h1>{myTeam?.teamName || 'Team'}</h1>
+          </div>
+          <div className="cq-party-count">
+            <span className="label">Status</span>
+            <span className="value">Pending</span>
+          </div>
+        </header>
+
+        <div className="cq-queue-overlay cq-queue-overlay--inline">
+          <div className="cq-queue-panel">
+            <span className="eyebrow">// Awaiting Clearance</span>
+            <div className="cq-radar" aria-hidden="true">
+              <span className="ring" />
+              <span className="ring r2" />
+              <span className="ring r3" />
+              <span className="core">
+                <HourglassIcon />
+              </span>
+            </div>
+            <div className="cq-queue-status">
+              Waiting for Team Lead Approval
+              <span className="dots">
+                <i>.</i>
+                <i>.</i>
+                <i>.</i>
+              </span>
+            </div>
+            <p className="cq-gate-copy cq-gate-copy--center">
+              Your request was sent. The team leader must accept before you can view the roster.
+            </p>
+            <button type="button" className="cq-cancel-btn" onClick={handleCancelWait}>
+              Cancel Request
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------- ROSTER (leader full access / member view-only) ---------- */
   return (
-    <div className={`cq-shell ${isNested ? 'cq-nested' : ''}`}>
+    <div className={shellClass}>
       <div className="cq-bg" />
       <div className="cq-bg-grid" />
       <div className="cq-scan" />
 
-      {/* Top bar */}
       <header className="cq-topbar">
         {!isNested && (
           <button type="button" className="cq-back" onClick={onBack}>
@@ -159,25 +570,40 @@ export default function CompetitivePage({ playerName = 'Guest Operative', onBack
         )}
 
         <div className="cq-title-block">
-          <span className="eyebrow">// Squad Builder</span>
-          <h1>Competitive</h1>
+          <span className="eyebrow">{isLeader ? '// Squad Builder' : '// Team Roster'}</span>
+          <h1>{titleName}</h1>
         </div>
 
         <div className="cq-party-count">
           <span className="label">Squad</span>
-          <span className="value">{filledCount}/{SQUAD_SIZE}</span>
+          <span className="value">
+            {filledCount}/{SQUAD_SIZE}
+          </span>
         </div>
       </header>
 
-      {/* Roster + suggestions */}
+      {isLeader && (createdCode || myTeam?.code) && (
+        <div className="cq-team-code-strip">
+          <span className="cq-team-code-strip__label">Team Code</span>
+          <span className="cq-team-code-strip__value">{createdCode || myTeam?.code}</span>
+          <button type="button" className="cq-team-code-strip__copy" onClick={handleCopyCode}>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+          <span className="cq-team-code-strip__hint">Share with teammates to join</span>
+        </div>
+      )}
+
       <main className="cq-body">
         <section className="cq-roster">
           {slots.map((slot, idx) => (
-            <div key={idx} className={`cq-slot cq-slot--${slot.status}${slot.isHost ? ' is-host' : ''}`}>
+            <div
+              key={idx}
+              className={`cq-slot cq-slot--${slot.status}${slot.isHost ? ' is-host' : ''}`}
+            >
               {slot.status === 'empty' && (
                 <div className="cq-slot-empty">
                   <span className="plus">+</span>
-                  <span className="label">Open Slot</span>
+                  <span className="label">{isLeader ? 'Open Slot' : 'Empty'}</span>
                 </div>
               )}
 
@@ -191,7 +617,7 @@ export default function CompetitivePage({ playerName = 'Guest Operative', onBack
 
               {slot.status === 'filled' && (
                 <div className="cq-slot-filled">
-                  {!slot.isHost && (
+                  {isLeader && !slot.isHost && (
                     <button
                       type="button"
                       className="cq-slot-remove"
@@ -214,82 +640,136 @@ export default function CompetitivePage({ playerName = 'Guest Operative', onBack
           ))}
         </section>
 
-        {/* Suggestions panel — no search input, only Accept / Reject */}
-        <section className="cq-search">
-          {emptyCount > 0 ? (
-            <>
-              <div className="cq-search-head cq-search-head--label">
-                <span className="cq-suggestions-label">// Available Operatives</span>
-              </div>
-              <div className="cq-search-results">
-                {suggestions.length === 0 && (
-                  <div className="cq-search-empty">No more operatives available.</div>
-                )}
-                {suggestions.map((p) => (
-                  <div className="cq-search-row" key={p.id}>
-                    <span className="cq-avatar sm">{initialsOf(p.name)}</span>
-                    <span className="info">
-                      <span className="name">{p.name}</span>
-                      <span className="tag">{p.tag} · {p.role}</span>
-                    </span>
-                    <div className="cq-row-actions">
-                      <button
-                        type="button"
-                        className="cq-reject-btn"
-                        onClick={() => handleReject(p.id)}
-                        aria-label={`Reject ${p.name}`}
-                        title="Reject"
-                      >
-                        <XIcon />
-                        <span>Reject</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="cq-accept-btn"
-                        onClick={() => handleAccept(p)}
-                        aria-label={`Accept ${p.name}`}
-                        title="Accept"
-                      >
-                        <CheckIcon />
-                        <span>Accept</span>
-                      </button>
+        {isLeader ? (
+          <section className="cq-search">
+            {pendingRequests.length > 0 && (
+              <div className="cq-pending-block">
+                <div className="cq-search-head cq-search-head--label">
+                  <span className="cq-suggestions-label">// Join Requests</span>
+                </div>
+                <div className="cq-search-results">
+                  {pendingRequests.map((p) => (
+                    <div className="cq-search-row" key={p.id}>
+                      <span className="cq-avatar sm">{initialsOf(p.name)}</span>
+                      <span className="info">
+                        <span className="name">{p.name}</span>
+                        <span className="tag">Awaiting your approval</span>
+                      </span>
+                      <div className="cq-row-actions">
+                        <button
+                          type="button"
+                          className="cq-reject-btn"
+                          onClick={() => handleRejectRequest(p.id)}
+                        >
+                          <XIcon />
+                          <span>Reject</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="cq-accept-btn"
+                          onClick={() => handleApproveRequest(p.id)}
+                        >
+                          <CheckIcon />
+                          <span>Accept</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </>
-          ) : (
-            <div className="cq-search-full">Squad full — ready to deploy.</div>
-          )}
-        </section>
-      </main>
+            )}
 
-      {/* Bottom action bar */}
-      <footer className="cq-actionbar">
-        <div className="cq-dots">
-          {slots.map((slot, idx) => (
-            <span key={idx} className={`dot dot--${slot.status}`} />
-          ))}
-        </div>
-
-        {squadFull && (
-          <button
-            type="button"
-            className={`cq-find-btn${approvalState === 'idle' ? ' is-ready' : ' is-waiting'}`}
-            onClick={handleAskApproval}
-            disabled={approvalState === 'waiting'}
-          >
-            {approvalState === 'waiting' ? (
+            {emptyCount > 0 ? (
               <>
-                <span className="cq-btn-icon"><HourglassIcon /></span>
-                Waiting for Approval
+                <div className="cq-search-head cq-search-head--label">
+                  <span className="cq-suggestions-label">// Available Operatives</span>
+                </div>
+                <div className="cq-search-results">
+                  {suggestions.length === 0 && (
+                    <div className="cq-search-empty">No more operatives available.</div>
+                  )}
+                  {suggestions.map((p) => (
+                    <div className="cq-search-row" key={p.id}>
+                      <span className="cq-avatar sm">{initialsOf(p.name)}</span>
+                      <span className="info">
+                        <span className="name">{p.name}</span>
+                        <span className="tag">
+                          {p.tag} · {p.role}
+                        </span>
+                      </span>
+                      <div className="cq-row-actions">
+                        <button
+                          type="button"
+                          className="cq-reject-btn"
+                          onClick={() => handleReject(p.id)}
+                          aria-label={`Reject ${p.name}`}
+                          title="Reject"
+                        >
+                          <XIcon />
+                          <span>Reject</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="cq-accept-btn"
+                          onClick={() => handleAccept(p)}
+                          aria-label={`Accept ${p.name}`}
+                          title="Accept"
+                        >
+                          <CheckIcon />
+                          <span>Accept</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </>
             ) : (
-              'Ask for Approval'
+              <div className="cq-search-full">Squad full — ready to deploy.</div>
             )}
-          </button>
+          </section>
+        ) : (
+          <section className="cq-search cq-search--member">
+            <div className="cq-member-panel">
+              <span className="cq-gate-eyebrow">// Restricted Access</span>
+              <h2>Team Members Only</h2>
+              <p className="cq-gate-copy">
+                You can view who is in the team. Roster control, invites, and approval stay with the
+                Team Lead.
+              </p>
+            </div>
+          </section>
         )}
-      </footer>
+      </main>
+
+      {isLeader && (
+        <footer className="cq-actionbar">
+          <div className="cq-dots">
+            {slots.map((slot, idx) => (
+              <span key={idx} className={`dot dot--${slot.status}`} />
+            ))}
+          </div>
+
+          {squadFull && (
+            <button
+              type="button"
+              className={`cq-find-btn${approvalState === 'idle' ? ' is-ready' : ' is-waiting'}`}
+              onClick={handleAskApproval}
+              disabled={approvalState === 'waiting'}
+            >
+              {approvalState === 'waiting' ? (
+                <>
+                  <span className="cq-btn-icon">
+                    <HourglassIcon />
+                  </span>
+                  Waiting for Approval
+                </>
+              ) : (
+                'Ask for Approval'
+              )}
+            </button>
+          )}
+        </footer>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import CompetitivePage from './CompetitivePage';
 import MainPage from './MainPage';
 import OperativeMarket from './OperativeMarket';
 import { AGENTS } from '../agent-select/agents';
+import { getPlayerId, loadMyTeam } from './teamStore';
 import videoSrc from './assets/DUELISTS __ Official Launch Cinematic Trailer - VALORANT_1080p.mp4';
 import homeVideoSrc from './assets/valocinematic2.mp4';
 import bg3 from './assets/background3.jpeg';
@@ -86,6 +87,7 @@ function readProfile() {
  */
 export default function MainMenu() {
   const [activeTab, setActiveTab] = useState('home');
+  const [squadIntent, setSquadIntent] = useState(null);
   const profile = useMemo(() => readProfile(), []);
 
   const playerName =
@@ -93,10 +95,23 @@ export default function MainMenu() {
     localStorage.getItem('sihPlayerName') ||
     'Guest Operative';
 
+  const playerId = useMemo(() => getPlayerId(profile, playerName), [profile, playerName]);
+
   const selectedAgent = useMemo(() => {
     const id = Number(localStorage.getItem('sihSelectedAgent') || 0);
     return AGENTS.find((a) => a.id === id) || null;
   }, []);
+
+  function openSquad(intent) {
+    const existing = loadMyTeam();
+    // Already on a team → jump straight into roster
+    if (existing?.status === 'active' || existing?.status === 'pending') {
+      setSquadIntent(null);
+    } else {
+      setSquadIntent(intent);
+    }
+    setActiveTab('squad');
+  }
 
   const activeIndex = NAV_ITEMS.findIndex((item) => item.id === activeTab);
   const leftNavItems = NAV_ITEMS.slice(0, activeIndex);
@@ -224,13 +239,19 @@ export default function MainMenu() {
                   department: profile?.branch || '—',
                   semester: profile?.semester ? `${profile.semester}` : '—',
                 }}
-                onCreateSquad={() => setActiveTab('squad')}
-                onJoinSquad={() => setActiveTab('openworld')}
+                onCreateSquad={() => openSquad('create')}
+                onJoinSquad={() => openSquad('join')}
               />
             </div>
           ) : activeTab === 'squad' ? (
             <div className="mm-embed">
-              <CompetitivePage playerName={playerName} isNested />
+              <CompetitivePage
+                key={`squad-${squadIntent || 'default'}-${playerId}`}
+                playerName={playerName}
+                playerId={playerId}
+                initialIntent={squadIntent}
+                isNested
+              />
             </div>
           ) : activeTab === 'openworld' ? (
             <div className="mm-embed">

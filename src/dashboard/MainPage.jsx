@@ -159,11 +159,11 @@ export default function MainPage({
         <div className="mp-cta-group">
           <button type="button" className="mp-cta-btn mp-cta-create" onClick={onCreateSquad}>
             <ShieldPlusIcon />
-            Create Squad
+            Create Team
           </button>
           <button type="button" className="mp-cta-btn mp-cta-join" onClick={onJoinSquad}>
             <CompassIcon />
-            Join Squad
+            Join Team
           </button>
         </div>
       </main>

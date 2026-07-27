@@ -1,4 +1,4 @@
-import type { FirestoreDate, TeamDoc, TeamWithPeople, UserDoc } from "../types/models.js";
+import type { AnnouncementDoc, FirestoreDate, TeamDoc, TeamWithPeople, UserDoc } from "../types/models.js";
 import type { TeamState } from "../config/constants.js";
 
 export function toIso(value: FirestoreDate) {
@@ -15,26 +15,49 @@ export function deriveTeamState(team: Pick<TeamDoc, "status" | "submittedAt">): 
   return team.submittedAt ? "PENDING" : "DRAFT";
 }
 
+export function userBranch(user: UserDoc) {
+  return user.branch || user.dept || "";
+}
+
 export function publicUser(user: UserDoc) {
+  const branch = userBranch(user);
   return {
     id: user.email,
     name: user.name,
     email: user.email,
     sem: user.sem,
-    dept: user.dept,
+    branch,
+    dept: branch,
     gender: user.gender,
+    phone_no: user.phone_no ?? "",
+    agentCardId: user.agentCardId ?? null,
     role: user.role,
     teamId: user.teamId
   };
 }
 
 export function publicIndividual(user: UserDoc) {
+  const branch = userBranch(user);
   return {
     id: user.email,
     name: user.name,
+    email: user.email,
     sem: user.sem,
-    dept: user.dept,
-    gender: user.gender
+    branch,
+    dept: branch,
+    gender: user.gender,
+    phone_no: user.phone_no ?? "",
+    agentCardId: user.agentCardId ?? null,
+    role: user.role,
+    teamId: user.teamId
+  };
+}
+
+export function publicAdminUser(user: UserDoc) {
+  return {
+    ...publicIndividual(user),
+    createdAt: toIso(user.createdAt),
+    updatedAt: toIso(user.updatedAt)
   };
 }
 
@@ -56,18 +79,14 @@ export function publicTeam(team: TeamWithPeople) {
   };
 }
 
-export function publicAnnouncement(announcement: {
-  id: string;
-  title: string;
-  body: string;
-  postedByEmail: string;
-  createdAt?: FirestoreDate;
-}) {
+export function publicAnnouncement(announcement: AnnouncementDoc) {
   return {
     id: announcement.id,
     title: announcement.title,
     body: announcement.body,
     postedByEmail: announcement.postedByEmail,
+    sendEmail: Boolean(announcement.sendEmail),
+    emailSentAt: toIso(announcement.emailSentAt),
     createdAt: toIso(announcement.createdAt)
   };
 }

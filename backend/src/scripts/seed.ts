@@ -3,21 +3,21 @@ import { TEAM_MAX_SIZE, type TeamStatus } from "../config/constants.js";
 import { env } from "../config/env.js";
 import { firestore } from "../config/firestore.js";
 import {
+  agentLocksCollection,
   announcementsCollection,
   notificationsCollection,
-  programSettingsCollection,
   teamCodesCollection,
   teamRequestsCollection,
   teamsCollection,
   usersCollection
 } from "../utils/firestoreRefs.js";
 
-const departments = [
-  "Computer Engineering",
-  "Information Technology",
-  "Electronics",
-  "Mechanical Engineering",
-  "Civil Engineering"
+const branches = [
+  "B.Tech Computer Engineering",
+  "B.Tech Information Technology",
+  "BCA",
+  "B.Sc. (Hons.) Artificial Intelligence and Data Science",
+  "M.Sc. Data Science"
 ];
 
 const leaderNames = [
@@ -79,16 +79,20 @@ const individualNames = [
   "Avni Raval"
 ];
 
-function deptFor(index: number) {
-  return departments[index % departments.length];
+function branchFor(index: number) {
+  return branches[index % branches.length];
 }
 
 function semFor(index: number) {
-  return 3 + (index % 6);
+  return [1, 3, 5, 7][index % 4];
 }
 
 function genderFor(index: number) {
-  return index % 3 === 0 ? "Female" : index % 3 === 1 ? "Male" : "Other";
+  return index % 2 === 0 ? "Female" : "Male";
+}
+
+function phoneFor(index: number) {
+  return `98${String(10000000 + index).slice(0, 8)}`;
 }
 
 function statusFor(index: number): TeamStatus | null {
@@ -137,7 +141,7 @@ async function main() {
     deleteCollection(teamCodesCollection),
     deleteCollection(teamsCollection),
     deleteCollection(usersCollection),
-    deleteCollection(programSettingsCollection)
+    deleteCollection(agentLocksCollection)
   ]);
 
   const now = Timestamp.now();
@@ -147,9 +151,11 @@ async function main() {
     firebaseUid: "dev-admin",
     email: adminEmail,
     name: "Admin User",
-    sem: 8,
-    dept: "Computer Engineering",
-    gender: "Other",
+    sem: 7,
+    branch: "B.Tech Computer Engineering",
+    gender: "Male",
+    phone_no: "9800000000",
+    agentCardId: null,
     role: "ADMIN",
     teamId: null,
     createdAt: now,
@@ -162,9 +168,9 @@ async function main() {
     const teamId = teamsCollection.doc().id;
     const status = statusFor(teamIndex);
     const memberTarget = teamIndex >= 15 ? (teamIndex % 2 === 0 ? 3 : 4) : TEAM_MAX_SIZE;
-    const teamCode = `TEAM${String(teamIndex + 1).padStart(2, "0")}`;
     const leaderEmail = `leader${teamIndex + 1}@iar.ac.in`;
     const memberEmails = [leaderEmail];
+    const code = `SIH26-${String.fromCharCode(65 + (teamIndex % 26))}${String(teamIndex + 10).slice(-3)}`;
 
     await usersCollection.doc(leaderEmail).set({
       id: leaderEmail,
@@ -172,8 +178,10 @@ async function main() {
       email: leaderEmail,
       name: leaderNames[teamIndex],
       sem: semFor(teamIndex),
-      dept: deptFor(teamIndex),
+      branch: branchFor(teamIndex),
       gender: genderFor(teamIndex),
+      phone_no: phoneFor(teamIndex),
+      agentCardId: String((teamIndex % 9) + 1),
       role: "LEADER",
       teamId,
       createdAt: now,
@@ -189,8 +197,10 @@ async function main() {
         email,
         name: `${teamNames[teamIndex]} Member ${memberIndex}`,
         sem: semFor(teamIndex + memberIndex),
-        dept: deptFor(teamIndex + memberIndex),
+        branch: branchFor(teamIndex + memberIndex),
         gender: genderFor(teamIndex + memberIndex),
+        phone_no: phoneFor(100 + teamIndex * 10 + memberIndex),
+        agentCardId: null,
         role: "MEMBER",
         teamId,
         createdAt: now,
@@ -206,7 +216,7 @@ async function main() {
 
     const team = {
       id: teamId,
-      teamCode,
+      teamCode: code,
       name: teamNames[teamIndex],
       maxSize: TEAM_MAX_SIZE,
       status,
@@ -220,7 +230,7 @@ async function main() {
     };
 
     await teamsCollection.doc(teamId).set(team);
-    await teamCodesCollection.doc(teamCode).set({ teamId, createdAt: now });
+    await teamCodesCollection.doc(code).set({ teamId, createdAt: now });
     teams.push(team);
   }
 
@@ -233,8 +243,10 @@ async function main() {
         email,
         name,
         sem: semFor(index),
-        dept: deptFor(index + 2),
+        branch: branchFor(index + 2),
         gender: genderFor(index),
+        phone_no: phoneFor(200 + index),
+        agentCardId: null,
         role: "INDIVIDUAL",
         teamId: null,
         createdAt: now,
@@ -255,24 +267,20 @@ async function main() {
       },
       {
         title: "Keep profiles updated",
-        body: "Make sure your semester and department details are accurate before final review."
+        body: "Make sure your semester and branch details are accurate before final review."
       }
     ].map((announcement) => {
       const ref = announcementsCollection.doc();
       return ref.set({
         id: ref.id,
         ...announcement,
+        sendEmail: false,
+        emailSentAt: null,
         postedByEmail: adminEmail,
         createdAt: now
       });
     })
   );
-
-  await programSettingsCollection.doc("main").set({
-    id: "main",
-    resultsPublished: false,
-    publishedAt: null
-  });
 
   console.log({
     admin: adminEmail,

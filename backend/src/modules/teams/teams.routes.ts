@@ -17,6 +17,7 @@ import {
 import { getHydratedTeam, hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
 import { deriveTeamState, publicTeam } from "../../utils/serializers.js";
 import { reserveUniqueTeamCode } from "../../utils/teamCodes.js";
+import { emailJoinDecision, emailJoinRequest } from "../../services/emailService.js";
 import type { TeamDoc, TeamRequestDoc } from "../../types/models.js";
 import {
   createTeamSchema,
@@ -39,6 +40,91 @@ function requestFromSnap(snapshot: FirebaseFirestore.DocumentSnapshot): TeamRequ
 function filterByState(team: TeamDoc, state?: TeamState) {
   return state ? deriveTeamState(team) === state : true;
 }
+
+teamsRouter.get("/teams/mine", async (req, res, next) => {
+  try {
+    const user = req.currentUser!;
+    if (!user.teamId) {
+      sendData(res, null);
+      return;
+    }
+    const hydrated = await getHydratedTeam(user.teamId);
+    if (!hydrated) {
+      sendData(res, null);
+      return;
+    }
+    sendData(res, {
+      team: publicTeam(hydrated),
+      role: user.role,
+      myEmail: user.email
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+teamsRouter.get("/teams/requests/mine", async (req, res, next) => {
+  try {
+    const email = req.currentUser!.email;
+    const snapshot = await teamRequestsCollection
+      .where("fromEmail", "==", email)
+      .where("status", "==", "PENDING")
+      .limit(1)
+      .get();
+
+    if (snapshot.empty) {
+      sendData(res, null);
+      return;
+    }
+
+    const request = requestFromSnap(snapshot.docs[0])!;
+    const team = await getHydratedTeam(request.teamId);
+    sendData(res, {
+      request,
+      team: team ? publicTeam(team) : null
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+teamsRouter.get("/teams/:teamId/requests", validate({ params: teamIdParamSchema }), async (req, res, next) => {
+  try {
+    const leader = req.currentUser!;
+    const { teamId } = req.params as { teamId: string };
+    const team = teamFromSnap(await teamsCollection.doc(teamId).get());
+    if (!team) {
+      throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+    }
+    if (team.leaderEmail !== leader.email) {
+      throw new HttpError(403, ERROR_CODES.FORBIDDEN, "Only the team leader can view join requests.");
+    }
+
+    const snapshot = await teamRequestsCollection
+      .where("teamId", "==", teamId)
+      .where("status", "==", "PENDING")
+      .get();
+
+    const requests = await Promise.all(
+      snapshot.docs.map(async (doc) => {
+        const request = requestFromSnap(doc)!;
+        const requester = userFromSnap(await usersCollection.doc(request.fromEmail).get());
+        return {
+          id: request.id,
+          teamId: request.teamId,
+          fromEmail: request.fromEmail,
+          status: request.status,
+          name: requester?.name ?? request.fromEmail,
+          createdAt: request.createdAt ?? null
+        };
+      })
+    );
+
+    sendData(res, requests);
+  } catch (error) {
+    next(error);
+  }
+});
 
 teamsRouter.get("/teams", validate({ query: listTeamsQuerySchema }), async (req, res, next) => {
   try {
@@ -187,6 +273,11 @@ teamsRouter.post("/teams/join", validate({ body: joinTeamSchema }), async (req, 
     });
 
     const request = requestFromSnap(await teamRequestsCollection.doc(requestId).get());
+    const team = teamFromSnap(await teamsCollection.doc(request!.teamId).get());
+    const requester = req.currentUser!;
+    if (team) {
+      void emailJoinRequest(team.leaderEmail, requester.name, team.name, team.teamCode);
+    }
     sendData(res, request, 201);
   } catch (error) {
     next(error);
@@ -273,6 +364,16 @@ teamsRouter.post(
       });
 
       const request = requestFromSnap(await teamRequestsCollection.doc(requestId).get());
+      if (request) {
+        const team = teamFromSnap(await teamsCollection.doc(request.teamId).get());
+        if (team) {
+          void emailJoinDecision(
+            request.fromEmail,
+            req.body.decision === "accept" ? "accept" : "reject",
+            team.name
+          );
+        }
+      }
       sendData(res, request);
     } catch (error) {
       next(error);

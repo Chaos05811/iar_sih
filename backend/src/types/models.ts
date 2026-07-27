@@ -9,8 +9,12 @@ export type UserDoc = {
   firebaseUid: string;
   name: string;
   sem: number;
-  dept: string;
+  branch: string;
+  /** @deprecated use branch — kept for reading legacy seed docs */
+  dept?: string;
   gender: string;
+  phone_no: string;
+  agentCardId: string | null;
   role: Role;
   teamId: string | null;
   createdAt?: FirestoreDate;
@@ -46,7 +50,14 @@ export type AnnouncementDoc = {
   title: string;
   body: string;
   postedByEmail: string;
+  sendEmail?: boolean;
+  emailSentAt?: FirestoreDate;
   createdAt?: FirestoreDate;
+};
+
+export type AgentLockDoc = {
+  email: string;
+  claimedAt?: FirestoreDate;
 };
 
 export type PublicTeam = ReturnType<typeof import("../utils/serializers.js").publicTeam>;

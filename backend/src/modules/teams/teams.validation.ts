@@ -15,7 +15,7 @@ export const createTeamSchema = z.object({
 });
 
 export const joinTeamSchema = z.object({
-  teamCode: z.string().min(4).max(16)
+  teamCode: z.string().min(4).max(20)
 });
 
 export const respondRequestSchema = z.object({

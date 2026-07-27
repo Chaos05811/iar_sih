@@ -13,6 +13,11 @@ admin_panel/dist/
 .env
 .env.local
 .env.*.local
+docs/
+
+# Firebase service account (never commit)
+**/serviceAccountKey.json
+**/*-firebase-adminsdk-*.json
 
 # Logs
 *.log

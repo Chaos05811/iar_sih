@@ -1,0 +1,422 @@
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+html:has(.va-shell),
+body:has(.va-shell) {
+  overflow: hidden;
+  height: 100%;
+}
+
+.va-shell {
+  --va-red: #ff4655;
+  --va-cyan: #4ce0e0;
+  --va-dark: #0f1923;
+  --va-panel: rgba(15, 25, 35, 0.88);
+  --va-white: #ece8e1;
+  --va-gray: #8a96a3;
+
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  background-color: var(--va-dark);
+  font-family: 'Rajdhani', sans-serif;
+  overflow: hidden;
+
+  /* Right-align the form — use flexbox to push content right */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+/* NO DIMMING OVERLAY — removed entirely */
+
+/* Scanline on absolute top layer */
+.va-scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(76, 224, 224, 0.5), transparent);
+  animation: va-scan 6s linear infinite;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+@keyframes va-scan {
+  0% {
+    top: -5%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.8;
+  }
+  90% {
+    opacity: 0.8;
+  }
+  100% {
+    top: 105%;
+    opacity: 0;
+  }
+}
+
+.va-brand {
+  position: absolute;
+  top: 28px;
+  left: 32px;
+  z-index: 3;
+  color: var(--va-white);
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 22px;
+  letter-spacing: 2px;
+}
+.va-brand-mark {
+  color: var(--va-red);
+  margin-right: 6px;
+}
+.va-brand-year {
+  color: var(--va-red);
+}
+
+.va-stage {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  margin-right: clamp(40px, 6vw, 100px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.va-panel {
+  position: relative;
+  background: var(--va-panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  clip-path: polygon(28px 0, 100% 0, 100% calc(100% - 28px), calc(100% - 28px) 100%, 0 100%, 0 28px);
+  border: 1px solid rgba(236, 232, 225, 0.08);
+  box-shadow: 0 0 0 1px rgba(255, 70, 85, 0.05), 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(76, 224, 224, 0.06);
+  animation: va-pulse 4s ease-in-out infinite;
+  max-height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.va-panel-scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 40px 36px 32px;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 70, 85, 0.55) rgba(255, 255, 255, 0.06);
+}
+
+.va-panel-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.va-panel-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+.va-panel-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 70, 85, 0.55);
+  border-radius: 999px;
+}
+
+@keyframes va-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(255, 70, 85, 0.05), 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(76, 224, 224, 0.06);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(255, 70, 85, 0.12), 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 90px rgba(76, 224, 224, 0.12);
+  }
+}
+
+.va-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 60px;
+  height: 4px;
+  background: var(--va-red);
+}
+
+.va-panel-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.va-panel-tab {
+  width: 10px;
+  height: 10px;
+  background: var(--va-red);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+.va-panel-eyebrow {
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--va-gray);
+  text-transform: uppercase;
+}
+
+.va-title {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 42px;
+  letter-spacing: 3px;
+  color: var(--va-white);
+  margin: 0 0 6px;
+  line-height: 1;
+}
+
+.va-subtitle {
+  font-size: 14px;
+  color: var(--va-gray);
+  margin: 0 0 28px;
+  letter-spacing: 0.3px;
+}
+
+.va-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.va-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.va-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.va-label {
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--va-gray);
+}
+
+.va-input {
+  background: rgba(255, 255, 255, 0.03);
+  border: none;
+  border-bottom: 2px solid rgba(236, 232, 225, 0.18);
+  color: var(--va-white);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 10px 4px;
+  outline: none;
+  transition: border-color 0.2s ease, background 0.2s ease;
+  width: 100%;
+  box-sizing: border-box;
+}
+.va-input::placeholder {
+  color: rgba(138, 150, 163, 0.6);
+}
+.va-input:focus {
+  border-color: var(--va-red);
+  background: rgba(255, 70, 85, 0.05);
+}
+
+.va-select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--va-gray) 50%),
+    linear-gradient(135deg, var(--va-gray) 50%, transparent 50%);
+  background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
+}
+.va-select option {
+  background: #0f1923;
+  color: var(--va-white);
+}
+
+.va-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.va-input-wrap .va-input {
+  padding-right: 32px;
+}
+.va-eye {
+  position: absolute;
+  right: 2px;
+  background: none;
+  border: none;
+  color: var(--va-gray);
+  cursor: pointer;
+  display: flex;
+  padding: 4px;
+}
+.va-eye:hover {
+  color: var(--va-cyan);
+}
+
+.va-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.va-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--va-gray);
+  cursor: pointer;
+  user-select: none;
+}
+.va-check input {
+  display: none;
+}
+.va-checkbox {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(236, 232, 225, 0.3);
+  position: relative;
+  flex-shrink: 0;
+}
+.va-check input:checked + .va-checkbox {
+  background: var(--va-red);
+  border-color: var(--va-red);
+}
+.va-check input:checked + .va-checkbox::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--va-dark);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.va-link {
+  background: none;
+  border: none;
+  color: var(--va-red);
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+  padding: 0;
+  font-size: inherit;
+  text-transform: uppercase;
+}
+.va-link:hover {
+  color: var(--va-cyan);
+}
+.va-link-muted {
+  color: var(--va-gray);
+  font-weight: 500;
+}
+.va-link-muted:hover {
+  color: var(--va-white);
+}
+
+.va-error {
+  color: var(--va-red);
+  font-size: 12px;
+  letter-spacing: 1px;
+  margin: -6px 0 0;
+}
+
+.va-btn {
+  position: relative;
+  margin-top: 6px;
+  padding: 14px;
+  background: var(--va-red);
+  color: var(--va-dark);
+  border: none;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  cursor: pointer;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  transition: background 0.2s ease, color 0.2s ease, letter-spacing 0.2s ease;
+}
+.va-btn:hover {
+  background: var(--va-cyan);
+  letter-spacing: 5px;
+}
+.va-btn:active {
+  transform: translateY(1px);
+}
+
+.va-footer {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(236, 232, 225, 0.08);
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--va-gray);
+  text-align: center;
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width: 768px) {
+  .va-shell {
+    justify-content: center;
+  }
+  .va-stage {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .va-title {
+    font-size: 34px;
+  }
+  .va-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .va-panel {
+    padding: 0;
+  }
+  .va-panel-scroll {
+    padding: 30px 22px 26px;
+  }
+  .va-brand {
+    font-size: 18px;
+    top: 18px;
+    left: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .va-scanline,
+  .va-panel {
+    animation: none;
+  }
+}

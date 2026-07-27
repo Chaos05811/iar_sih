@@ -22,7 +22,13 @@ const envSchema = z.object({
     .string()
     .default("false")
     .transform((value) => value === "true"),
-  RESEND_API_KEY: z.string().optional()
+  RESEND_API_KEY: z.string().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional()
 });
 
 export const env = envSchema.parse(process.env);
+
+export function corsOrigins() {
+  return env.FRONTEND_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean);
+}

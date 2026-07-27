@@ -5,11 +5,15 @@ import { teamsCollection, usersCollection } from "./firestoreRefs.js";
 
 export function userFromSnap(snapshot: DocumentSnapshot | QueryDocumentSnapshot): UserDoc | null {
   if (!snapshot.exists) return null;
-  const data = snapshot.data() as Omit<UserDoc, "id">;
+  const data = snapshot.data() as Omit<UserDoc, "id"> & { dept?: string };
+  const branch = data.branch || data.dept || "";
   return {
     ...data,
     id: snapshot.id,
     email: data.email ?? snapshot.id,
+    branch,
+    phone_no: data.phone_no ?? "",
+    agentCardId: data.agentCardId ?? null,
     teamId: data.teamId ?? null
   };
 }

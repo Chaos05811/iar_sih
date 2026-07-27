@@ -34,6 +34,13 @@ export const api = {
       body: JSON.stringify(body)
     });
   },
+  getUsers({ role, q } = {}) {
+    const query = new URLSearchParams();
+    if (role && role !== "ALL") query.set("role", role);
+    if (q) query.set("q", q);
+    const suffix = query.toString() ? `?${query}` : "";
+    return apiRequest(`/admin/users${suffix}`);
+  },
   getIndividuals() {
     return apiRequest("/admin/individuals");
   },

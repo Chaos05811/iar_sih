@@ -8,23 +8,11 @@ import { isAllowedIarEmail, normalizeEmail, usersCollection } from "../utils/fir
 import { userFromSnap } from "../utils/firestoreLoaders.js";
 
 export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
+  const started = Date.now();
   try {
-    if (env.AUTH_BYPASS_ENABLED) {
-      const email = normalizeEmail(req.header("x-dev-email") ?? env.DEV_USER_EMAIL);
-      if (!isAllowedIarEmail(email)) {
-        throw new HttpError(403, ERROR_CODES.FORBIDDEN, IAR_EMAIL_ERROR);
-      }
+    const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
 
-      req.auth = {
-        firebaseUid: req.header("x-dev-user") ?? req.header("x-dev-firebase-uid") ?? env.DEV_USER_FIREBASE_UID,
-        email
-      };
-    } else {
-      const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
-      if (!token) {
-        throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Missing bearer token.");
-      }
-
+    if (token) {
       const decoded = await getFirebaseAdmin().auth().verifyIdToken(token);
       if (!decoded.email) {
         throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Firebase token is missing an email.");
@@ -39,13 +27,30 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
         firebaseUid: decoded.uid,
         email
       };
+    } else if (env.AUTH_BYPASS_ENABLED) {
+      const email = normalizeEmail(req.header("x-dev-email") ?? env.DEV_USER_EMAIL);
+      if (!isAllowedIarEmail(email)) {
+        throw new HttpError(403, ERROR_CODES.FORBIDDEN, IAR_EMAIL_ERROR);
+      }
+
+      req.auth = {
+        firebaseUid: req.header("x-dev-user") ?? req.header("x-dev-firebase-uid") ?? env.DEV_USER_FIREBASE_UID,
+        email
+      };
+    } else {
+      throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Missing bearer token.");
     }
 
     const userSnap = await usersCollection.doc(req.auth.email!).get();
     req.currentUser = userFromSnap(userSnap) ?? undefined;
 
+    console.log(
+      `[auth] ${req.method} ${req.path} email=${req.auth.email} profile=${Boolean(req.currentUser)} ${Date.now() - started}ms`
+    );
+
     next();
   } catch (error) {
+    console.error(`[auth] ${req.method} ${req.path} failed after ${Date.now() - started}ms`, error);
     next(error);
   }
 }

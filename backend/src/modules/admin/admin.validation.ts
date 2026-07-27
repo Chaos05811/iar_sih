@@ -1,9 +1,14 @@
 import { z } from "zod";
-import { TEAM_STATES } from "../../config/constants.js";
+import { ROLES, TEAM_STATES } from "../../config/constants.js";
 
 export const adminTeamsQuerySchema = z.object({
   state: z.enum(TEAM_STATES).optional(),
   status: z.enum(TEAM_STATES).optional()
+});
+
+export const adminUsersQuerySchema = z.object({
+  role: z.enum(ROLES).optional(),
+  q: z.string().max(120).optional()
 });
 
 export const updateTeamStatusSchema = z.object({
@@ -13,7 +18,8 @@ export const updateTeamStatusSchema = z.object({
 
 export const announcementSchema = z.object({
   title: z.string().min(3).max(120),
-  body: z.string().min(5).max(2000)
+  body: z.string().min(5).max(2000),
+  sendEmail: z.boolean().optional().default(false)
 });
 
 export const adminTeamParamsSchema = z.object({

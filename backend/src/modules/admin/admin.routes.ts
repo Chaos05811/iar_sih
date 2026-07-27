@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { FieldValue } from "firebase-admin/firestore";
-import { ERROR_CODES, type TeamState } from "../../config/constants.js";
+import { ERROR_CODES, type Role, type TeamState } from "../../config/constants.js";
 import { firestore } from "../../config/firestore.js";
 import { authMiddleware, requireUser } from "../../middlewares/auth.middleware.js";
 import { requireRole } from "../../middlewares/rbac.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { sendData } from "../../utils/apiResponse.js";
 import { HttpError } from "../../utils/httpError.js";
+import { emailAnnouncement } from "../../services/emailService.js";
 import {
   announcementsCollection,
   notificationsCollection,
@@ -16,12 +17,19 @@ import {
   usersCollection
 } from "../../utils/firestoreRefs.js";
 import { hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
-import { deriveTeamState, publicAnnouncement, publicIndividual, publicTeam } from "../../utils/serializers.js";
-import type { AnnouncementDoc, TeamDoc } from "../../types/models.js";
+import {
+  deriveTeamState,
+  publicAdminUser,
+  publicAnnouncement,
+  publicIndividual,
+  publicTeam
+} from "../../utils/serializers.js";
+import type { AnnouncementDoc, TeamDoc, UserDoc } from "../../types/models.js";
 import {
   adminTeamIdParamsSchema,
   adminTeamParamsSchema,
   adminTeamsQuerySchema,
+  adminUsersQuerySchema,
   announcementSchema,
   updateTeamStatusSchema
 } from "./admin.validation.js";
@@ -167,6 +175,54 @@ adminRouter.delete(
   }
 );
 
+adminRouter.get("/admin/users", validate({ query: adminUsersQuerySchema }), async (req, res, next) => {
+  try {
+    const query = req.query as unknown as { role?: Role; q?: string };
+    const snapshot = await usersCollection.get();
+    let users = snapshot.docs
+      .map(userFromSnap)
+      .filter((user): user is UserDoc => Boolean(user));
+
+    if (query.role) {
+      users = users.filter((user) => user.role === query.role);
+    }
+
+    if (query.q) {
+      const needle = query.q.trim().toLowerCase();
+      users = users.filter(
+        (user) =>
+          user.name.toLowerCase().includes(needle) ||
+          user.email.toLowerCase().includes(needle) ||
+          (user.branch || user.dept || "").toLowerCase().includes(needle)
+      );
+    }
+
+    const teamsSnap = await teamsCollection.get();
+    const teamById = new Map(
+      teamsSnap.docs.map((doc) => {
+        const team = teamFromSnap(doc);
+        return [doc.id, team] as const;
+      })
+    );
+
+    sendData(
+      res,
+      users
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((user) => {
+          const team = user.teamId ? teamById.get(user.teamId) : null;
+          return {
+            ...publicAdminUser(user),
+            teamCode: team?.teamCode ?? null,
+            teamName: team?.name ?? null
+          };
+        })
+    );
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.get("/admin/individuals", async (_req, res, next) => {
   try {
     const snapshot = await usersCollection.where("role", "==", "INDIVIDUAL").where("teamId", "==", null).get();
@@ -180,14 +236,29 @@ adminRouter.get("/admin/individuals", async (_req, res, next) => {
 
 adminRouter.post("/admin/announcements", validate({ body: announcementSchema }), async (req, res, next) => {
   try {
+    const sendEmail = Boolean(req.body.sendEmail);
     const ref = announcementsCollection.doc();
+    const now = FieldValue.serverTimestamp();
+
     await ref.create({
       id: ref.id,
       title: req.body.title,
       body: req.body.body,
+      sendEmail,
+      emailSentAt: null,
       postedByEmail: req.currentUser!.email,
-      createdAt: FieldValue.serverTimestamp()
+      createdAt: now
     });
+
+    if (sendEmail) {
+      const usersSnap = await usersCollection.get();
+      const emails = usersSnap.docs
+        .map(userFromSnap)
+        .filter((user): user is UserDoc => Boolean(user))
+        .map((user) => user.email);
+      await emailAnnouncement(emails, req.body.title, req.body.body);
+      await ref.update({ emailSentAt: FieldValue.serverTimestamp() });
+    }
 
     const snap = await ref.get();
     sendData(res, publicAnnouncement({ id: snap.id, ...(snap.data() as Omit<AnnouncementDoc, "id">) }), 201);

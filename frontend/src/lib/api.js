@@ -1,0 +1,96 @@
+import { auth } from './firebase';
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000';
+
+export async function apiRequest(path, options = {}) {
+  const headers = {
+    'content-type': 'application/json',
+    ...(options.headers ?? {}),
+  };
+
+  const user = auth.currentUser;
+  if (user) {
+    headers.Authorization = `Bearer ${await user.getIdToken()}`;
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const message = payload?.error?.message ?? 'Request failed.';
+    const error = new Error(message);
+    error.code = payload?.error?.code;
+    error.status = response.status;
+    throw error;
+  }
+
+  return payload.data;
+}
+
+export const api = {
+  getMe() {
+    return apiRequest('/me');
+  },
+  createProfile(body) {
+    return apiRequest('/profile', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  getAgents() {
+    return apiRequest('/agents');
+  },
+  claimAgent(cardId) {
+    return apiRequest(`/agents/${encodeURIComponent(cardId)}/claim`, {
+      method: 'POST',
+    });
+  },
+  getTeams(params = {}) {
+    const query = new URLSearchParams();
+    if (params.state) query.set('state', params.state);
+    if (params.hasVacancy) query.set('hasVacancy', 'true');
+    const suffix = query.toString() ? `?${query}` : '';
+    return apiRequest(`/teams${suffix}`);
+  },
+  getMyTeam() {
+    return apiRequest('/teams/mine');
+  },
+  createTeam(body) {
+    return apiRequest('/teams', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  joinTeam(body) {
+    return apiRequest('/teams/join', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  respondJoinRequest(requestId, decision) {
+    return apiRequest(`/teams/requests/${encodeURIComponent(requestId)}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    });
+  },
+  cancelJoinRequest(requestId) {
+    return apiRequest(`/teams/requests/${encodeURIComponent(requestId)}/cancel`, {
+      method: 'POST',
+    });
+  },
+  submitTeam(teamId) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}/submit`, {
+      method: 'POST',
+    });
+  },
+  getMyTeamRequests() {
+    return apiRequest('/teams/requests/mine');
+  },
+  getTeamJoinRequests(teamId) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}/requests`);
+  },
+};

@@ -20,12 +20,24 @@
   background: transparent;
   color: var(--cq-paper);
   font-family: 'Inter', sans-serif;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.cq-shell::-webkit-scrollbar { width: 0; height: 0; }
+.cq-shell::-webkit-scrollbar,
+.cq-shell *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+.cq-shell,
+.cq-shell * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
 
 /* ---------------- Background ---------------- */
 .cq-bg {
@@ -43,7 +55,8 @@
 
 /* ---------------- Top bar ---------------- */
 .cq-topbar {
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 5;
   height: 68px;
   flex-shrink: 0;
@@ -51,7 +64,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 clamp(20px, 4vw, 44px);
-  background: rgba(10, 13, 18, 0.72);
+  background: rgba(10, 13, 18, 0.88);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--cq-line-soft);
 }
@@ -130,7 +143,70 @@
   border: 1px solid var(--cq-line);
   padding: 8px 16px;
   clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+  flex-shrink: 0;
 }
+
+.cq-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
+.cq-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  z-index: 2;
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.cq-team-code-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(47, 224, 201, 0.08);
+  border: 1px solid color-mix(in srgb, var(--cq-cyan) 40%, var(--cq-line));
+}
+
+.cq-team-code-chip__label {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cq-mist-dim);
+}
+
+.cq-team-code-chip__value {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.12em;
+  color: var(--cq-cyan);
+  white-space: nowrap;
+}
+
+.cq-team-code-chip__copy {
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid var(--cq-line);
+  color: var(--cq-paper);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.cq-team-code-chip__copy:hover {
+  border-color: var(--cq-cyan);
+  color: var(--cq-cyan);
+}
+
 .cq-party-count .label {
   font-family: 'Chakra Petch', sans-serif;
   font-size: 0.64rem;
@@ -149,75 +225,125 @@
 .cq-body {
   position: relative;
   z-index: 1;
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 28px clamp(20px, 4vw, 44px);
-  overflow-y: auto;
+  gap: 18px;
+  padding: 18px clamp(12px, 2.5vw, 28px) 16px;
+  overflow: visible;
+  min-height: min-content;
 }
 
-/* Roster */
+/* Assembled player-card roster — fixed slot geometry (same empty or full) */
 .cq-roster {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 14px;
+  --cq-card-ratio: 9 / 23;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(10px, 1.6vw, 18px);
+  flex: 0 0 auto;
+  min-height: min(52vh, 480px);
+  padding: 12px clamp(4px, 1vw, 12px) 20px;
+  overflow: visible;
 }
 
 .cq-slot {
-  min-height: 210px;
   position: relative;
-  clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  aspect-ratio: var(--cq-card-ratio);
+  height: auto;
+  clip-path: none;
+  transition: transform 0.25s ease;
+}
+
+.cq-slot--lg {
+  width: clamp(112px, 12.5vw, 148px);
+  z-index: 6;
+  margin: 0;
+}
+.cq-slot--md {
+  width: clamp(100px, 11.2vw, 134px);
+  z-index: 4;
+  margin: 0;
+  transform: translateY(8px);
+}
+.cq-slot--sm {
+  width: clamp(90px, 10vw, 122px);
+  z-index: 2;
+  margin: 0;
+  transform: translateY(14px);
+}
+
+.cq-slot.is-host {
+  z-index: 8;
 }
 
 .cq-slot-empty,
 .cq-slot-pending,
 .cq-slot-filled {
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 18px 12px;
+  gap: 0;
+  padding: 0;
   text-align: center;
+  position: relative;
+  aspect-ratio: unset;
 }
 
 .cq-slot-empty {
-  border: 1px dashed var(--cq-line);
-  background: rgba(20, 38, 51, 0.22);
+  border: 1.5px dashed rgba(42, 70, 86, 0.85);
+  background: rgba(10, 16, 22, 0.45);
   color: var(--cq-mist-dim);
+  clip-path: polygon(0 0, 100% 0, 100% 92%, 50% 100%, 0 92%);
+  gap: 6px;
   transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
 }
 .cq-slot-empty .plus {
   font-family: 'Rajdhani', sans-serif;
-  font-size: 1.8rem;
+  font-size: 1.5rem;
   font-weight: 700;
   line-height: 1;
   color: var(--cq-mist);
 }
 .cq-slot-empty .label {
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.62rem;
+  font-size: 0.55rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .cq-slot--pending .cq-slot-pending {
-  border: 1px solid rgba(47, 224, 201, 0.4);
-  background: rgba(47, 224, 201, 0.06);
   width: 100%;
+  height: 100%;
+  border: 1.5px solid rgba(47, 224, 201, 0.45);
+  background: rgba(47, 224, 201, 0.08);
+  clip-path: polygon(0 0, 100% 0, 100% 92%, 50% 100%, 0 92%);
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 8px;
+  aspect-ratio: unset;
 }
 .cq-slot-pending .name {
   font-family: 'Rajdhani', sans-serif;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.78rem;
   color: var(--cq-paper);
   text-transform: uppercase;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cq-slot-pending .label {
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.62rem;
+  font-size: 0.55rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--cq-cyan);
@@ -237,46 +363,78 @@
   }
 }
 
-.cq-slot--filled .cq-slot-filled {
-  border: 1px solid var(--cq-line);
-  background: linear-gradient(160deg, var(--cq-panel), var(--cq-panel-2));
+.cq-slot-filled {
   width: 100%;
-  position: relative;
+  height: 100%;
 }
-.cq-slot.is-host .cq-slot-filled {
-  border-color: var(--cq-red);
-  box-shadow: inset 0 0 0 1px rgba(255, 59, 84, 0.25);
+
+/* Roster cards fill their locked slot — same size empty or occupied */
+.cq-slot-filled .player-card.player-card--roster {
+  width: 100%;
+  height: 100%;
+  --pc-w: 100%;
+  max-height: none;
+  aspect-ratio: unset;
+  flex: 1 1 auto;
+}
+
+.cq-slot-filled .player-card--roster .player-card__body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Golden glow — team creator / lead only */
+.cq-slot.is-host .player-card--roster {
+  filter: drop-shadow(0 0 12px rgba(240, 194, 75, 0.55))
+    drop-shadow(0 0 28px rgba(240, 194, 75, 0.35));
+}
+
+.cq-slot.is-host .player-card--roster .player-card__body {
+  border-color: rgba(240, 194, 75, 0.85) !important;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.55),
+    0 0 18px rgba(240, 194, 75, 0.35),
+    0 0 36px rgba(240, 194, 75, 0.18),
+    inset 0 0 16px rgba(240, 194, 75, 0.12) !important;
+}
+
+.cq-slot.is-host .player-card--roster .player-card__top-line,
+.cq-slot.is-host .player-card--roster .player-card__top-notch {
+  background: #f0c24b;
+  box-shadow: 0 0 10px rgba(240, 194, 75, 0.7);
 }
 
 .cq-slot-remove {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 4px;
+  right: 4px;
+  z-index: 12;
   width: 22px;
   height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--cq-line-soft);
+  background: rgba(10, 13, 18, 0.82);
+  border: 1px solid var(--cq-line);
   color: var(--cq-mist);
   cursor: pointer;
+  padding: 0;
   transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 .cq-slot-remove svg {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   stroke: currentColor;
 }
 .cq-slot-remove:hover {
-  color: var(--cq-red);
   border-color: var(--cq-red);
+  color: var(--cq-red);
   background: rgba(255, 59, 84, 0.08);
 }
 
 .cq-avatar {
-  width: 52px;
-  height: 52px;
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -285,54 +443,15 @@
   clip-path: polygon(0 8px, 8px 0, 100% 0, 100% 100%, 0 100%);
   font-family: 'Rajdhani', sans-serif;
   font-weight: 700;
-  font-size: 1rem;
+  font-size: 0.8rem;
   letter-spacing: 0.04em;
   color: var(--cq-paper);
+  flex-shrink: 0;
 }
 .cq-avatar.sm {
   width: 34px;
   height: 34px;
   font-size: 0.8rem;
-  flex-shrink: 0;
-}
-
-.cq-slot-filled .name {
-  font-family: 'Rajdhani', sans-serif;
-  font-weight: 700;
-  font-size: 0.92rem;
-  text-transform: uppercase;
-  color: var(--cq-paper);
-  line-height: 1.2;
-}
-.cq-slot-filled .tag {
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.64rem;
-  letter-spacing: 0.06em;
-  color: var(--cq-mist);
-}
-.cq-slot-filled .role {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.62rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--cq-cyan);
-  margin-top: 4px;
-  padding: 4px 10px;
-  background: rgba(47, 224, 201, 0.08);
-  border: 1px solid rgba(47, 224, 201, 0.25);
-}
-.cq-slot-filled .role svg {
-  width: 11px;
-  height: 11px;
-  stroke: currentColor;
-}
-.cq-slot.is-host .cq-slot-filled .role {
-  color: var(--cq-red);
-  background: rgba(255, 59, 84, 0.08);
-  border-color: rgba(255, 59, 84, 0.3);
 }
 
 /* Search / suggestions panel */
@@ -340,6 +459,12 @@
   border: 1px solid var(--cq-line-soft);
   background: rgba(10, 16, 22, 0.4);
   clip-path: polygon(0 16px, 16px 0, 100% 0, 100% 100%, 0 100%);
+  flex: 0 0 auto;
+  min-height: 160px;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
 }
 
 /* Label header variant — no search input */
@@ -360,6 +485,9 @@
 .cq-search-results {
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
 }
 .cq-search-empty {
   padding: 18px;
@@ -475,16 +603,17 @@
 
 /* ---------------- Bottom action bar ---------------- */
 .cq-actionbar {
-  position: relative;
+  position: sticky;
+  bottom: 0;
   z-index: 5;
   flex-shrink: 0;
-  min-height: 84px;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 14px clamp(20px, 4vw, 44px);
-  background: rgba(10, 13, 18, 0.78);
+  gap: 12px;
+  padding: 8px clamp(16px, 3vw, 36px);
+  background: rgba(10, 13, 18, 0.88);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--cq-line-soft);
 }
@@ -521,21 +650,21 @@
 }
 
 .cq-find-btn {
-  padding: 15px 34px;
+  padding: 8px 22px;
   background: var(--cq-line);
   color: var(--cq-mist);
   border: none;
   font-family: 'Chakra Petch', sans-serif;
   font-weight: 700;
-  font-size: 0.82rem;
-  letter-spacing: 0.18em;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: not-allowed;
-  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   transition: background 0.2s ease, color 0.2s ease;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 .cq-find-btn.is-ready {
   background: var(--cq-red);
@@ -554,6 +683,10 @@
 .cq-btn-icon {
   display: flex;
   align-items: center;
+}
+.cq-btn-icon svg {
+  width: 13px;
+  height: 13px;
 }
 .cq-btn-icon svg {
   width: 15px;
@@ -589,7 +722,7 @@
   justify-content: center;
   padding: 24px clamp(16px, 4vw, 40px);
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .cq-gate-panel {
@@ -1052,18 +1185,43 @@
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 1000px) {
+  .cq-slot--lg {
+    width: clamp(98px, 14vw, 132px);
+    margin: 0;
+  }
+  .cq-slot--md {
+    width: clamp(88px, 12.5vw, 118px);
+    margin: 0;
+  }
+  .cq-slot--sm {
+    width: clamp(80px, 11.5vw, 108px);
+    margin: 0;
+  }
   .cq-roster {
-    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(8px, 1.4vw, 14px);
   }
   .cq-title-block {
     display: none;
   }
+  .cq-topbar-right {
+    max-width: none;
+  }
 }
 @media (max-width: 640px) {
   .cq-roster {
-    grid-template-columns: repeat(2, 1fr);
+    min-height: min(46vh, 400px);
+    gap: 8px;
+  }
+  .cq-slot--md {
+    transform: translateY(6px);
+  }
+  .cq-slot--sm {
+    transform: translateY(10px);
   }
   .cq-party-count .label {
+    display: none;
+  }
+  .cq-team-code-chip__label {
     display: none;
   }
   .cq-back span {

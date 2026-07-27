@@ -1,5 +1,6 @@
 import React from 'react';
 import PlayerCard from '../shared/PlayerCard';
+import { loadMyTeam } from './teamStore';
 import './mainpage.css';
 
 function initialsOf(name) {
@@ -83,9 +84,20 @@ function CompassIcon() {
   );
 }
 
+function UsersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M2.5 20c.6-3.6 3.3-6 6.5-6s5.9 2.4 6.5 6" />
+      <circle cx="17" cy="8.5" r="2.4" />
+      <path d="M16 14.2c2.5.4 4.4 2.5 4.9 5.8" />
+    </svg>
+  );
+}
+
 /**
  * Home / HQ screen — shared PlayerCard on the left, registration readout
- * in the middle, Create Squad / Join Squad on the right.
+ * in the middle, Create / Join (or View Squad) on the right.
  */
 export default function MainPage({
   playerName = 'Aarav Mehta',
@@ -102,7 +114,11 @@ export default function MainPage({
   },
   onCreateSquad = () => {},
   onJoinSquad = () => {},
+  onViewSquad = () => {},
 }) {
+  const myTeam = loadMyTeam();
+  const inSquad = myTeam?.status === 'active' || myTeam?.status === 'pending';
+
   const fields = [
     { icon: <UserIcon />, label: 'Name', value: registration.name },
     { icon: <MailIcon />, label: 'Email', value: registration.email },
@@ -157,14 +173,23 @@ export default function MainPage({
         <div className="mp-spacer" />
 
         <div className="mp-cta-group">
-          <button type="button" className="mp-cta-btn mp-cta-create" onClick={onCreateSquad}>
-            <ShieldPlusIcon />
-            Create Team
-          </button>
-          <button type="button" className="mp-cta-btn mp-cta-join" onClick={onJoinSquad}>
-            <CompassIcon />
-            Join Team
-          </button>
+          {inSquad ? (
+            <button type="button" className="mp-cta-btn mp-cta-view" onClick={onViewSquad}>
+              <UsersIcon />
+              View Squad
+            </button>
+          ) : (
+            <>
+              <button type="button" className="mp-cta-btn mp-cta-create" onClick={onCreateSquad}>
+                <ShieldPlusIcon />
+                Create Team
+              </button>
+              <button type="button" className="mp-cta-btn mp-cta-join" onClick={onJoinSquad}>
+                <CompassIcon />
+                Join Team
+              </button>
+            </>
+          )}
         </div>
       </main>
     </div>

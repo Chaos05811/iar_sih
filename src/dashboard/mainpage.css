@@ -93,38 +93,38 @@
 
 /* ---------------- Registration info panel ---------------- */
 .mp-info-panel {
-  flex: 0 1 560px;
+  flex: 0 1 420px;
   align-self: center;
   display: flex;
   flex-direction: column;
   background: rgba(10, 16, 22, 0.4);
   border: 1px solid var(--mp-line-soft);
-  clip-path: polygon(0 16px, 16px 0, 100% 0, 100% 100%, 0 100%);
+  clip-path: polygon(0 12px, 12px 0, 100% 0, 100% 100%, 0 100%);
 }
 .mp-field-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 24px 26px;
-  padding: 34px 32px;
+  gap: 14px 16px;
+  padding: 18px 18px;
 }
 .mp-field {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 5px;
 }
 .mp-field-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--mp-mist-dim);
 }
 .mp-field-label svg {
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   stroke: currentColor;
   color: var(--mp-cyan);
 }
@@ -132,12 +132,12 @@
 /* Registration values styled like the SignUp form's va-input fields */
 .mp-input {
   width: 100%;
-  padding: 14px 16px;
+  padding: 8px 10px;
   background: var(--mp-void-2);
   border: 1px solid var(--mp-line-soft);
-  border-radius: 4px;
+  border-radius: 3px;
   font-family: 'Inter', sans-serif;
-  font-size: 0.92rem;
+  font-size: 0.78rem;
   color: var(--mp-paper);
   white-space: nowrap;
   overflow: hidden;
@@ -199,6 +199,9 @@
   background: var(--mp-red);
 }
 .mp-cta-join {
+  background: var(--mp-cyan);
+}
+.mp-cta-view {
   background: var(--mp-cyan);
 }
 

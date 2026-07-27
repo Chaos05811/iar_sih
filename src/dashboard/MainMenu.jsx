@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './mainmenu.css';
 import CompetitivePage from './CompetitivePage';
 import MainPage from './MainPage';
@@ -7,14 +7,16 @@ import { AGENTS } from '../agent-select/agents';
 import { getPlayerId, loadMyTeam } from './teamStore';
 import videoSrc from './assets/DUELISTS __ Official Launch Cinematic Trailer - VALORANT_1080p.mp4';
 import homeVideoSrc from './assets/valocinematic2.mp4';
+import squadVideoSrc from './assets/valocinematic3.mp4';
 import bg3 from './assets/background3.jpeg';
 import bg22 from './assets/background22.png';
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home' },
-  { id: 'squad', label: 'Squad' },
   { id: 'openworld', label: 'Openworld' },
-  { id: 'leaderboard', label: 'Leaderboard' },
+  { id: 'squad', label: 'Squad' },
+  { id: 'home', label: 'Home' },
+  { id: 'ps', label: 'Challenges' },
+  { id: 'ranks', label: 'Ranks' },
 ];
 
 function NavIcon({ id }) {
@@ -42,7 +44,15 @@ function NavIcon({ id }) {
           <path d="M5 4h13l-3 4 3 4H5" />
         </svg>
       );
-    case 'leaderboard':
+    case 'ps':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 4h9l3 3v13H8V4Z" />
+          <path d="M11 4v4h4" />
+          <path d="M11 12h6M11 16h6" />
+        </svg>
+      );
+    case 'ranks':
       return (
         <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M8 20V10M14 20V4M20 20v-7M4 20h18" />
@@ -62,14 +72,32 @@ function BellIcon() {
   );
 }
 
-function GearIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.4h-4l-.3 2.7a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1L9 20.6h4l.3-2.7a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4Z" />
-    </svg>
-  );
-}
+const DEMO_NOTIFICATIONS = [
+  {
+    id: 'n1',
+    tag: 'Squad',
+    title: 'Team protocol online',
+    body: 'Your squad lobby is ready. Share the team code with operatives.',
+    time: 'Just now',
+    unread: true,
+  },
+  {
+    id: 'n2',
+    tag: 'Sprint',
+    title: 'Lock-in confirmed',
+    body: 'Agent selection saved. Proceed to Home for briefing.',
+    time: '2m ago',
+    unread: true,
+  },
+  {
+    id: 'n3',
+    tag: 'System',
+    title: 'SIH Sprint 2026 live',
+    body: 'Channels are open. Check Challenges when they drop.',
+    time: '1h ago',
+    unread: false,
+  },
+];
 
 function readProfile() {
   try {
@@ -83,11 +111,13 @@ function readProfile() {
 
 /**
  * Outer shell for the post-login dashboard — top nav tabs, central stage,
- * and nested screens for Home / Squad / Openworld / Leaderboard.
+ * and nested screens for Openworld / Squad / Home / Challenges / Ranks.
  */
 export default function MainMenu() {
   const [activeTab, setActiveTab] = useState('home');
   const [squadIntent, setSquadIntent] = useState(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifRef = useRef(null);
   const profile = useMemo(() => readProfile(), []);
 
   const playerName =
@@ -101,6 +131,26 @@ export default function MainMenu() {
     const id = Number(localStorage.getItem('sihSelectedAgent') || 0);
     return AGENTS.find((a) => a.id === id) || null;
   }, []);
+
+  const unreadCount = DEMO_NOTIFICATIONS.filter((n) => n.unread).length;
+
+  useEffect(() => {
+    if (!notifOpen) return undefined;
+    function onPointerDown(e) {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') setNotifOpen(false);
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [notifOpen]);
 
   function openSquad(intent) {
     const existing = loadMyTeam();
@@ -134,10 +184,16 @@ export default function MainMenu() {
     );
   } else if (activeTab === 'squad') {
     bgContent = (
-      <div
-        className="mm-bg"
-        style={{ backgroundImage: `url(${bg3})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
-      />
+      <div className="mm-bg mm-bg-video">
+        <video
+          className="mm-bg-video-el"
+          src={squadVideoSrc}
+          autoPlay
+          loop
+          muted
+          playsInline
+        />
+      </div>
     );
   } else if (activeTab === 'openworld') {
     bgContent = (
@@ -146,7 +202,14 @@ export default function MainMenu() {
         style={{ backgroundImage: `url(${bg22})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
       />
     );
-  } else if (activeTab === 'leaderboard') {
+  } else if (activeTab === 'ps') {
+    bgContent = (
+      <div
+        className="mm-bg"
+        style={{ backgroundImage: `url(${bg3})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
+      />
+    );
+  } else if (activeTab === 'ranks') {
     bgContent = (
       <div className="mm-bg" style={{ background: '#000' }}>
         <video
@@ -212,13 +275,39 @@ export default function MainMenu() {
           </div>
         </nav>
 
-        <div className="mm-utility">
-          <button type="button" className="mm-utility-btn hoverable" aria-label="Notifications">
+        <div className="mm-utility" ref={notifRef}>
+          <button
+            type="button"
+            className={`mm-utility-btn hoverable${notifOpen ? ' is-open' : ''}`}
+            aria-label="Notifications"
+            aria-expanded={notifOpen}
+            aria-haspopup="true"
+            onClick={() => setNotifOpen((v) => !v)}
+          >
             <BellIcon />
+            {unreadCount > 0 && <span className="mm-notif-dot" aria-hidden="true" />}
           </button>
-          <button type="button" className="mm-utility-btn hoverable" aria-label="Settings">
-            <GearIcon />
-          </button>
+
+          {notifOpen && (
+            <div className="mm-notif-pop" role="dialog" aria-label="Notifications">
+              <div className="mm-notif-pop__head">
+                <span className="mm-notif-pop__eyebrow">// Comms</span>
+                <h3>Notifications</h3>
+              </div>
+              <ul className="mm-notif-list">
+                {DEMO_NOTIFICATIONS.map((n) => (
+                  <li key={n.id} className={`mm-notif-item${n.unread ? ' is-unread' : ''}`}>
+                    <div className="mm-notif-item__meta">
+                      <span className="mm-notif-item__tag">{n.tag}</span>
+                      <span className="mm-notif-item__time">{n.time}</span>
+                    </div>
+                    <div className="mm-notif-item__title">{n.title}</div>
+                    <p className="mm-notif-item__body">{n.body}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </header>
 
@@ -241,14 +330,18 @@ export default function MainMenu() {
                 }}
                 onCreateSquad={() => openSquad('create')}
                 onJoinSquad={() => openSquad('join')}
+                onViewSquad={() => openSquad(null)}
               />
             </div>
           ) : activeTab === 'squad' ? (
-            <div className="mm-embed">
+            <div className="mm-embed mm-embed-clear">
               <CompetitivePage
                 key={`squad-${squadIntent || 'default'}-${playerId}`}
                 playerName={playerName}
                 playerId={playerId}
+                agentCard={selectedAgent?.card || null}
+                agentColor={selectedAgent?.color || '#2fe0c9'}
+                agentColorRgb={selectedAgent?.colorRgb || null}
                 initialIntent={squadIntent}
                 isNested
               />
@@ -257,11 +350,19 @@ export default function MainMenu() {
             <div className="mm-embed">
               <OperativeMarket />
             </div>
+          ) : activeTab === 'ps' ? (
+            <div className="mm-embed mm-embed-clear">
+              <div className="mm-stage-placeholder">
+                <span className="eyebrow">// Challenges</span>
+                <h2>Challenges Incoming</h2>
+                <p>Challenge briefs drop here for the sprint.</p>
+              </div>
+            </div>
           ) : (
             <div className="mm-stage-placeholder">
-              <span className="eyebrow">// Leaderboard</span>
+              <span className="eyebrow">// Ranks</span>
               <h2>Rankings Incoming</h2>
-              <p>Leaderboard drops once the sprint clock starts.</p>
+              <p>Ranks drop once the sprint clock starts.</p>
             </div>
           )}
         </main>

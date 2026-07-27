@@ -18,6 +18,7 @@ import { getHydratedTeam, hydrateTeam, teamFromSnap, userFromSnap } from "../../
 import { deriveTeamState, publicTeam } from "../../utils/serializers.js";
 import { reserveUniqueTeamCode } from "../../utils/teamCodes.js";
 import { emailJoinDecision, emailJoinRequest } from "../../services/emailService.js";
+import { pushLiveBundle, pushSquadToTeam, pushSquadToUser } from "../../realtime/broadcast.js";
 import type { TeamDoc, TeamRequestDoc } from "../../types/models.js";
 import {
   createTeamSchema,
@@ -193,6 +194,7 @@ teamsRouter.post("/teams", validate({ body: createTeamSchema }), async (req, res
 
     const hydrated = await getHydratedTeam(teamId);
     sendData(res, publicTeam(hydrated!), 201);
+    void pushLiveBundle([email]);
   } catch (error) {
     next(error);
   }
@@ -277,6 +279,9 @@ teamsRouter.post("/teams/join", validate({ body: joinTeamSchema }), async (req, 
     const requester = req.currentUser!;
     if (team) {
       void emailJoinRequest(team.leaderEmail, requester.name, team.name, team.teamCode);
+      void pushLiveBundle([fromEmail, team.leaderEmail]);
+    } else {
+      void pushLiveBundle([fromEmail]);
     }
     sendData(res, request, 201);
   } catch (error) {
@@ -372,6 +377,10 @@ teamsRouter.post(
             req.body.decision === "accept" ? "accept" : "reject",
             team.name
           );
+          void pushSquadToTeam(team.id, [request.fromEmail, leader.email]);
+          void pushLiveBundle([request.fromEmail, leader.email]);
+        } else {
+          void pushLiveBundle([request.fromEmail, leader.email]);
         }
       }
       sendData(res, request);
@@ -408,6 +417,16 @@ teamsRouter.post("/teams/requests/:id/cancel", validate({ params: idParamSchema 
     });
 
     const request = requestFromSnap(await teamRequestsCollection.doc(id).get());
+    if (request) {
+      const team = teamFromSnap(await teamsCollection.doc(request.teamId).get());
+      if (team) {
+        void pushLiveBundle([fromEmail, team.leaderEmail]);
+      } else {
+        void pushLiveBundle([fromEmail]);
+      }
+    } else {
+      void pushSquadToUser(fromEmail);
+    }
     sendData(res, request);
   } catch (error) {
     next(error);
@@ -448,6 +467,8 @@ teamsRouter.post("/teams/:teamId/submit", validate({ params: teamIdParamSchema }
 
     const hydrated = await getHydratedTeam(teamId);
     sendData(res, publicTeam(hydrated!));
+    void pushSquadToTeam(teamId, [leader.email]);
+    void pushLiveBundle(hydrated?.memberEmails ?? [leader.email]);
   } catch (error) {
     next(error);
   }

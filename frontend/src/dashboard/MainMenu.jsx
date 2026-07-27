@@ -4,9 +4,10 @@ import CompetitivePage from './CompetitivePage';
 import MainPage from './MainPage';
 import OperativeMarket from './OperativeMarket';
 import { AGENTS } from '../agent-select/agents';
-import { getPlayerId, loadMyTeam, refreshFromApi } from './teamStore';
+import { getPlayerId, loadMyTeam, saveMyTeam, seedMyTeamFromProfile } from './teamStore';
 import { api } from '../lib/api';
 import { cacheProfile, consumePreferredMenuTab, readCachedProfile } from '../lib/authSession';
+import { subscribeNotifications } from '../lib/liveTeam';
 import videoSrc from './assets/DUELISTS __ Official Launch Cinematic Trailer - VALORANT_1080p.mp4';
 import homeVideoSrc from './assets/valocinematic2.mp4';
 import squadVideoSrc from './assets/valocinematic3.mp4';
@@ -77,26 +78,10 @@ function BellIcon() {
 const DEMO_NOTIFICATIONS = [
   {
     id: 'n1',
-    tag: 'Squad',
-    title: 'Team protocol online',
-    body: 'Your squad lobby is ready. Share the team code with operatives.',
-    time: 'Just now',
-    unread: true,
-  },
-  {
-    id: 'n2',
     tag: 'Sprint',
-    title: 'Lock-in confirmed',
-    body: 'Agent selection saved. Proceed to Home for briefing.',
-    time: '2m ago',
-    unread: true,
-  },
-  {
-    id: 'n3',
-    tag: 'System',
     title: 'SIH Sprint 2026 live',
-    body: 'Channels are open. Check Challenges when they drop.',
-    time: '1h ago',
+    body: 'Channels are open. Notifications appear here in realtime.',
+    time: 'Just now',
     unread: false,
   },
 ];
@@ -115,6 +100,9 @@ export default function MainMenu() {
   const [squadIntent, setSquadIntent] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profile, setProfile] = useState(() => readProfile());
+  const [notifications, setNotifications] = useState(DEMO_NOTIFICATIONS);
+  /** Bumps when local team cache is cleared so Home CTA recomputes. */
+  const [teamEpoch, setTeamEpoch] = useState(0);
   const notifRef = useRef(null);
 
   const playerName =
@@ -130,7 +118,22 @@ export default function MainMenu() {
     return AGENTS.find((a) => a.id === id) || null;
   }, [profile]);
 
-  const unreadCount = DEMO_NOTIFICATIONS.filter((n) => n.unread).length;
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  // teamEpoch forces re-read after saveMyTeam(null)
+  const localTeam = useMemo(() => loadMyTeam(), [teamEpoch, profile?.email]);
+  const pendingJoin =
+    localTeam?.status === 'pending' &&
+    profile?.email &&
+    localTeam?.playerId === profile.email;
+
+  // LEADER / MEMBER / has teamId → View Squad; pending join for this email → View Squad;
+  // plain INDIVIDUAL → Create / Join
+  const inSquad =
+    profile?.role === 'LEADER' ||
+    profile?.role === 'MEMBER' ||
+    Boolean(profile?.teamId) ||
+    Boolean(pendingJoin);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,7 +143,21 @@ export default function MainMenu() {
         if (cancelled) return;
         const cached = cacheProfile(me);
         setProfile(cached);
-        await refreshFromApi();
+
+        // Seed stub instantly — Firestore live listeners fill roster (no slow /teams/mine)
+        if (me.role === 'LEADER' || me.role === 'MEMBER' || me.teamId) {
+          seedMyTeamFromProfile(me);
+          setTeamEpoch((n) => n + 1);
+        } else {
+          const existing = loadMyTeam();
+          const keepPending =
+            existing?.status === 'pending' && existing?.playerId === me.email;
+          if (!keepPending) {
+            saveMyTeam(null);
+            setTeamEpoch((n) => n + 1);
+          }
+        }
+
         if (
           !preferred &&
           (me.role === 'LEADER' || me.role === 'MEMBER') &&
@@ -156,6 +173,40 @@ export default function MainMenu() {
       cancelled = true;
     };
   }, [preferred]);
+
+  useEffect(() => {
+    if (!profile) return;
+    if (profile.role === 'LEADER' || profile.role === 'MEMBER' || profile.teamId) {
+      seedMyTeamFromProfile({
+        email: profile.email,
+        name: profile.fullName || profile.name,
+        role: profile.role,
+        teamId: profile.teamId,
+      });
+      return;
+    }
+    if (profile.role === 'INDIVIDUAL' && !profile.teamId) {
+      const existing = loadMyTeam();
+      const keepPending =
+        existing?.status === 'pending' && existing?.playerId === profile.email;
+      if (!keepPending && existing) {
+        saveMyTeam(null);
+        setTeamEpoch((n) => n + 1);
+      }
+    }
+  }, [profile?.role, profile?.teamId, profile?.email, profile?.fullName, profile?.name]);
+
+  useEffect(() => {
+    const email = profile?.email;
+    if (!email) return undefined;
+    return subscribeNotifications(
+      email,
+      (items) => {
+        setNotifications(items.length ? items : DEMO_NOTIFICATIONS);
+      },
+      (err) => console.warn('[notifications]', err?.message || err)
+    );
+  }, [profile?.email]);
 
   useEffect(() => {
     if (!notifOpen) return undefined;
@@ -176,8 +227,8 @@ export default function MainMenu() {
   }, [notifOpen]);
 
   function openSquad(intent) {
-    const existing = loadMyTeam();
-    if (existing?.status === 'active' || existing?.status === 'pending') {
+    // Already on a team (or waiting on a join) → go straight to roster/waiting
+    if (inSquad) {
       setSquadIntent(null);
     } else {
       setSquadIntent(intent);
@@ -317,7 +368,7 @@ export default function MainMenu() {
                 <h3>Notifications</h3>
               </div>
               <ul className="mm-notif-list">
-                {DEMO_NOTIFICATIONS.map((n) => (
+                {notifications.map((n) => (
                   <li key={n.id} className={`mm-notif-item${n.unread ? ' is-unread' : ''}`}>
                     <div className="mm-notif-item__meta">
                       <span className="mm-notif-item__tag">{n.tag}</span>
@@ -342,6 +393,7 @@ export default function MainMenu() {
                 agentCard={selectedAgent?.card || null}
                 agentColor={selectedAgent?.color || '#2fe0c9'}
                 agentColorRgb={selectedAgent?.colorRgb || null}
+                inSquad={inSquad}
                 registration={{
                   name: playerName,
                   email: profile?.email || 'operative@sih-sprint.in',
@@ -365,6 +417,8 @@ export default function MainMenu() {
                 agentColor={selectedAgent?.color || '#2fe0c9'}
                 agentColorRgb={selectedAgent?.colorRgb || null}
                 initialIntent={squadIntent}
+                expectInSquad={inSquad}
+                onBack={() => setActiveTab('home')}
                 isNested
               />
             </div>

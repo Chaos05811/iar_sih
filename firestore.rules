@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function callerUser() {
+      return get(/databases/$(database)/documents/users/$(callerEmail())).data;
+    }
+
+    function sameTeam(userTeamId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(callerEmail()))
+        && callerUser().teamId != null
+        && callerUser().teamId == userTeamId;
+    }
+
+    // Profile docs keyed by email
+    match /users/{userId} {
+      allow read: if signedIn() && (
+        userId == callerEmail()
+        || sameTeam(resource.data.teamId)
+      );
+      allow write: if false;
+    }
+
+    match /teams/{teamId} {
+      allow read: if signedIn() && (
+        resource.data.leaderEmail == callerEmail()
+        || callerEmail() in resource.data.memberEmails
+      );
+      allow write: if false;
+    }
+
+    match /teamRequests/{requestId} {
+      allow read: if signedIn() && (
+        resource.data.fromEmail == callerEmail()
+        || (
+          exists(/databases/$(database)/documents/teams/$(resource.data.teamId))
+          && get(/databases/$(database)/documents/teams/$(resource.data.teamId)).data.leaderEmail == callerEmail()
+        )
+      );
+      allow write: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow read: if signedIn() && resource.data.toEmail == callerEmail();
+      allow write: if false;
+    }
+
+    match /teamCodes/{code} {
+      allow read, write: if false;
+    }
+
+    match /announcements/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /agentLocks/{cardId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { browserLocalPersistence, getAuth, setPersistence } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyA7SKxWHuZAMJUSteAZpzWe1Fj5eKjp1gM',
@@ -13,4 +14,11 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+export const db = getFirestore(app);
+
+// Keep session across refreshes / tab closes (IndexedDB + localStorage)
+setPersistence(auth, browserLocalPersistence).catch((err) => {
+  console.warn('[firebase] auth persistence', err?.message || err);
+});
+
 export default app;

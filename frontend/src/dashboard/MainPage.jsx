@@ -1,6 +1,5 @@
 import React from 'react';
 import PlayerCard from '../shared/PlayerCard';
-import { loadMyTeam } from './teamStore';
 import './mainpage.css';
 
 function initialsOf(name) {
@@ -112,13 +111,12 @@ export default function MainPage({
     department: 'Computer Science',
     semester: '6th Semester',
   },
+  /** True when user is LEADER/MEMBER (or has teamId). Driven by profile, not localStorage. */
+  inSquad = false,
   onCreateSquad = () => {},
   onJoinSquad = () => {},
   onViewSquad = () => {},
 }) {
-  const myTeam = loadMyTeam();
-  const inSquad = myTeam?.status === 'active' || myTeam?.status === 'pending';
-
   const fields = [
     { icon: <UserIcon />, label: 'Name', value: registration.name },
     { icon: <MailIcon />, label: 'Email', value: registration.email },

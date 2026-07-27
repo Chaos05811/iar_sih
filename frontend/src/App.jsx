@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Routes, Route, useNavigate } from 'react-router-dom';
 import {
   createUserWithEmailAndPassword,
+  onAuthStateChanged,
   signInWithEmailAndPassword,
 } from 'firebase/auth';
 import LandingPage from './landing/LandingPage';
@@ -15,7 +16,9 @@ import OperativeMarket from './dashboard/OperativeMarket';
 import AmbientEffects from './shared/AmbientEffects';
 import { auth } from './lib/firebase';
 import { api } from './lib/api';
-import { cacheProfile, routeAfterAuth } from './lib/authSession';
+import { cacheProfile, clearCachedSession, readCachedProfile, routeAfterAuth } from './lib/authSession';
+import { seedMyTeamFromProfile } from './dashboard/teamStore';
+import { ensureLiveSocket } from './lib/liveTeam';
 
 async function upsertProfileFromSignup(data, email) {
   return api.createProfile({
@@ -26,6 +29,83 @@ async function upsertProfileFromSignup(data, email) {
     gender: data.gender,
     phone_no: data.phone,
   });
+}
+
+async function hydrateSession(firebaseUser) {
+  if (!firebaseUser) {
+    clearCachedSession();
+    return null;
+  }
+  try {
+    const me = await api.getMe();
+    cacheProfile(me);
+    seedMyTeamFromProfile(me);
+    return me;
+  } catch {
+    return null;
+  }
+}
+
+/** Wait for Firebase Auth restore (IndexedDB) before routing. */
+function AuthBoot({ children }) {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      // Unblock UI as soon as Auth knows the user; hydrate profile in background
+      setReady(true);
+      if (user) {
+        hydrateSession(user).then(() => {
+          ensureLiveSocket().catch((err) => console.warn('[ws]', err?.message || err));
+        });
+      } else {
+        clearCachedSession();
+      }
+    });
+    return unsub;
+  }, []);
+
+  if (!ready) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          background: '#05070a',
+          color: 'rgba(255,255,255,0.55)',
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          letterSpacing: '0.12em',
+          fontSize: 12,
+        }}
+      >
+        RESTORING SESSION…
+      </div>
+    );
+  }
+
+  return children;
+}
+
+function RequireAuth({ children }) {
+  if (!auth.currentUser) {
+    return <Navigate to="/signin" replace />;
+  }
+  return children;
+}
+
+function GuestOnly({ children }) {
+  if (auth.currentUser) {
+    const profile = readCachedProfile();
+    const dest = profile
+      ? routeAfterAuth({
+          agentCardId: profile.agentCardId,
+          role: profile.role,
+        })
+      : '/agent-select';
+    return <Navigate to={dest} replace />;
+  }
+  return children;
 }
 
 function SignInRoute() {
@@ -44,9 +124,9 @@ function SignInRoute() {
           try {
             const me = await api.getMe();
             cacheProfile(me);
+            seedMyTeamFromProfile(me);
             navigate(routeAfterAuth(me));
           } catch (profileError) {
-            // Auth account exists but profile was never saved — finish via signup form data path
             if (profileError?.status === 401) {
               throw new Error('ACCOUNT FOUND BUT PROFILE INCOMPLETE. USE CREATE PROFILE TO FINISH SIGNUP.');
             }
@@ -84,7 +164,6 @@ function SignUpRoute() {
           try {
             await createUserWithEmailAndPassword(auth, email, data.password);
           } catch (authError) {
-            // Interrupted earlier signup (Auth user exists, profile missing) — sign in and finish profile.
             if (authError?.code === 'auth/email-already-in-use') {
               await signInWithEmailAndPassword(auth, email, data.password);
             } else {
@@ -94,6 +173,7 @@ function SignUpRoute() {
 
           const profile = await upsertProfileFromSignup(data, email);
           cacheProfile(profile);
+          seedMyTeamFromProfile(profile);
           navigate(profile?.agentCardId ? routeAfterAuth(profile) : '/agent-select');
         } catch (error) {
           const code = error?.code;
@@ -116,18 +196,55 @@ export default function App() {
   return (
     <BrowserRouter>
       <AmbientEffects />
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/signin" element={<SignInRoute />} />
-        <Route path="/signup" element={<SignUpRoute />} />
-        <Route path="/agent-select" element={<AgentSelect />} />
-        <Route path="/menu" element={<MainMenu />} />
-        <Route path="/home-nested" element={<MainPage />} />
-        <Route path="/competitive" element={<CompetitivePage />} />
-        <Route path="/competitive-nested" element={<CompetitivePage isNested />} />
-        <Route path="/tracks" element={<OperativeMarket />} />
-        <Route path="/tracks-nested" element={<OperativeMarket />} />
-      </Routes>
+      <AuthBoot>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <GuestOnly>
+                <LandingPage />
+              </GuestOnly>
+            }
+          />
+          <Route
+            path="/signin"
+            element={
+              <GuestOnly>
+                <SignInRoute />
+              </GuestOnly>
+            }
+          />
+          <Route
+            path="/signup"
+            element={
+              <GuestOnly>
+                <SignUpRoute />
+              </GuestOnly>
+            }
+          />
+          <Route
+            path="/agent-select"
+            element={
+              <RequireAuth>
+                <AgentSelect />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/menu"
+            element={
+              <RequireAuth>
+                <MainMenu />
+              </RequireAuth>
+            }
+          />
+          <Route path="/home-nested" element={<MainPage />} />
+          <Route path="/competitive" element={<CompetitivePage />} />
+          <Route path="/competitive-nested" element={<CompetitivePage isNested />} />
+          <Route path="/tracks" element={<OperativeMarket />} />
+          <Route path="/tracks-nested" element={<OperativeMarket />} />
+        </Routes>
+      </AuthBoot>
     </BrowserRouter>
   );
 }

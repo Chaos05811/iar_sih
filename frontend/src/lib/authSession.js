@@ -2,6 +2,7 @@ const PROFILE_KEY = 'sihProfile';
 const PLAYER_NAME_KEY = 'sihPlayerName';
 const AGENT_KEY = 'sihSelectedAgent';
 const MENU_TAB_KEY = 'sihMenuTab';
+const MY_TEAM_KEY = 'sihMyTeam';
 
 export function cacheProfile(user) {
   if (!user) return;
@@ -37,6 +38,17 @@ export function readCachedProfile() {
     return JSON.parse(raw);
   } catch {
     return null;
+  }
+}
+
+/** Clear cached profile/team when signing out (Firebase auth session is separate). */
+export function clearCachedSession() {
+  try {
+    localStorage.removeItem(PROFILE_KEY);
+    localStorage.removeItem(MENU_TAB_KEY);
+    localStorage.removeItem(MY_TEAM_KEY);
+  } catch {
+    /* ignore */
   }
 }
 

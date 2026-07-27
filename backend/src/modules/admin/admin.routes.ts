@@ -24,6 +24,7 @@ import {
   publicIndividual,
   publicTeam
 } from "../../utils/serializers.js";
+import { pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
 import type { AnnouncementDoc, TeamDoc, UserDoc } from "../../types/models.js";
 import {
   adminTeamIdParamsSchema,
@@ -107,6 +108,8 @@ adminRouter.patch(
 
       const updated = await hydrateTeam(teamFromSnap(await teamsCollection.doc(id).get())!);
       sendData(res, publicTeam(updated));
+      void pushSquadToTeam(id);
+      void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
       next(error);
     }
@@ -120,6 +123,7 @@ adminRouter.delete(
     try {
       const { teamId } = req.params as { teamId: string };
       let deletedTeamName = "";
+      let notifyEmails: string[] = [];
 
       await firestore.runTransaction(async (tx) => {
         const teamRef = teamsCollection.doc(teamId);
@@ -129,6 +133,7 @@ adminRouter.delete(
         }
 
         deletedTeamName = team.name;
+        notifyEmails = [...new Set([...team.memberEmails, team.leaderEmail])];
         const codeRef = teamCodesCollection.doc(team.teamCode);
         const memberRefs = team.memberEmails.map((email) => usersCollection.doc(email));
         const memberSnaps = await Promise.all(memberRefs.map((ref) => tx.get(ref)));
@@ -136,6 +141,11 @@ adminRouter.delete(
           teamRequestsCollection.where("teamId", "==", teamId).where("status", "==", "PENDING")
         );
         const now = FieldValue.serverTimestamp();
+
+        pendingRequests.docs.forEach((requestSnap) => {
+          const fromEmail = String(requestSnap.data()?.fromEmail || "").toLowerCase();
+          if (fromEmail) notifyEmails.push(fromEmail);
+        });
 
         tx.delete(teamRef);
         tx.delete(codeRef);
@@ -169,6 +179,7 @@ adminRouter.delete(
       });
 
       sendData(res, { id: teamId, name: deletedTeamName, deleted: true });
+      void pushLiveBundle(notifyEmails);
     } catch (error) {
       next(error);
     }

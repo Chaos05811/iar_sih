@@ -1,0 +1,373 @@
+import { io } from 'socket.io-client';
+import { auth } from './firebase';
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000';
+
+let socket = null;
+let connectPromise = null;
+const squadListeners = new Map(); // email -> Set<fn>
+const notifListeners = new Map(); // email -> Set<fn>
+
+function addListener(map, email, fn) {
+  const key = String(email).trim().toLowerCase();
+  if (!map.has(key)) map.set(key, new Set());
+  map.get(key).add(fn);
+  return () => {
+    const set = map.get(key);
+    if (!set) return;
+    set.delete(fn);
+    if (!set.size) map.delete(key);
+  };
+}
+
+function emitTo(map, email, payload) {
+  const key = String(email || '').trim().toLowerCase();
+  const set = map.get(key);
+  if (!set) return;
+  set.forEach((fn) => {
+    try {
+      fn(payload);
+    } catch (err) {
+      console.warn('[ws] listener error', err);
+    }
+  });
+}
+
+async function authPayload() {
+  const user = auth.currentUser;
+  if (user) {
+    return { token: await user.getIdToken() };
+  }
+  // Dev bypass when AUTH_BYPASS_ENABLED and no Firebase session
+  const cached = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('sihProfile') || 'null');
+    } catch {
+      return null;
+    }
+  })();
+  if (cached?.email) {
+    return { devEmail: cached.email };
+  }
+  return {};
+}
+
+export async function ensureLiveSocket() {
+  if (socket?.connected) return socket;
+  if (connectPromise) return connectPromise;
+
+  connectPromise = (async () => {
+    const authFields = await authPayload();
+    if (!authFields.token && !authFields.devEmail) {
+      throw new Error('Not authenticated for live updates.');
+    }
+
+    if (socket) {
+      socket.auth = authFields;
+      socket.connect();
+    } else {
+      socket = io(API_BASE_URL, {
+        path: '/socket.io',
+        transports: ['websocket', 'polling'],
+        auth: authFields,
+        autoConnect: true,
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 800,
+      });
+
+      socket.on('squad:update', (payload) => {
+        const email = payload?.me?.email;
+        if (email) emitTo(squadListeners, email, payload);
+        // Also fan-out to all subscribed emails that might be this connection's user
+        squadListeners.forEach((_set, key) => {
+          if (key !== email) return;
+        });
+      });
+
+      socket.on('notifications:update', (items) => {
+        // Notifications are scoped to the authenticated socket user — notify all local subs
+        notifListeners.forEach((set) => {
+          set.forEach((fn) => {
+            try {
+              fn(items);
+            } catch (err) {
+              console.warn('[ws] notif listener error', err);
+            }
+          });
+        });
+      });
+
+      socket.on('connect_error', (err) => {
+        console.warn('[ws] connect_error', err?.message || err);
+      });
+
+      socket.io.on('reconnect_attempt', async () => {
+        try {
+          socket.auth = await authPayload();
+        } catch {
+          /* ignore */
+        }
+      });
+    }
+
+    if (!socket.connected) {
+      await new Promise((resolve, reject) => {
+        const onConnect = () => {
+          cleanup();
+          resolve(socket);
+        };
+        const onErr = (err) => {
+          cleanup();
+          reject(err);
+        };
+        const cleanup = () => {
+          socket.off('connect', onConnect);
+          socket.off('connect_error', onErr);
+        };
+        socket.once('connect', onConnect);
+        socket.once('connect_error', onErr);
+      });
+    }
+
+    return socket;
+  })();
+
+  try {
+    return await connectPromise;
+  } finally {
+    connectPromise = null;
+  }
+}
+
+function mapApiTeam(apiTeam, pending = []) {
+  if (!apiTeam) return null;
+  return {
+    id: apiTeam.id,
+    code: apiTeam.teamCode,
+    name: apiTeam.name,
+    leaderId: apiTeam.leader?.email,
+    leaderName: apiTeam.leader?.name,
+    members: (apiTeam.members || []).map((member) => ({
+      id: member.email,
+      name: member.name,
+      role: member.email === apiTeam.leader?.email ? 'Team Lead' : 'Operative',
+      isLeader: member.email === apiTeam.leader?.email,
+      agentCardId: member.agentCardId,
+      branch: member.branch || member.dept,
+      sem: member.sem,
+    })),
+    pending: pending.map((request) => ({
+      id: request.id,
+      name: request.name || request.fromEmail,
+      email: request.fromEmail,
+    })),
+    state: apiTeam.state,
+    maxSize: apiTeam.maxSize,
+    memberCount: apiTeam.memberCount,
+    feedback: apiTeam.feedback,
+  };
+}
+
+function mapSquadPayload(payload) {
+  const me = payload?.me || null;
+  if (!me) {
+    return { me: null, myTeam: null, team: null };
+  }
+
+  if (!me.teamId) {
+    const pendingJoin = payload?.pendingJoin;
+    if (pendingJoin?.request) {
+      const team = mapApiTeam(pendingJoin.team, []);
+      const myTeam = {
+        code: team?.code || '',
+        teamId: pendingJoin.request.teamId,
+        teamName: team?.name || 'Team',
+        role: 'member',
+        status: 'pending',
+        playerId: me.email,
+        playerName: me.name,
+        requestId: pendingJoin.request.id,
+      };
+      return { me, myTeam, team: team || { id: pendingJoin.request.teamId, name: 'Team', members: [], pending: [] } };
+    }
+    return { me, myTeam: null, team: null };
+  }
+
+  const team = mapApiTeam(payload.team, payload.pendingRequests || []);
+  if (!team) {
+    return {
+      me,
+      myTeam: {
+        code: '',
+        teamId: me.teamId,
+        teamName: 'Squad',
+        role: me.role === 'LEADER' ? 'leader' : 'member',
+        status: 'active',
+        playerId: me.email,
+        playerName: me.name,
+      },
+      team: null,
+    };
+  }
+
+  const myTeam = {
+    code: team.code,
+    teamId: team.id,
+    teamName: team.name,
+    role: me.role === 'LEADER' ? 'leader' : 'member',
+    status: 'active',
+    playerId: me.email,
+    playerName: me.name,
+    state: team.state,
+    approvalState:
+      team.state === 'PENDING'
+        ? 'waiting'
+        : team.state === 'APPROVED' || team.state === 'REJECTED'
+          ? String(team.state).toLowerCase()
+          : undefined,
+  };
+
+  return { me, myTeam, team };
+}
+
+function mapNotifications(items) {
+  return (items || [])
+    .map((data) => {
+      const createdAt = data.createdAt ? new Date(data.createdAt) : null;
+      return {
+        id: data.id,
+        type: data.type,
+        payload: data.payload || {},
+        read: Boolean(data.read),
+        unread: !data.read,
+        createdAt,
+        time: createdAt ? relativeTime(createdAt) : 'Just now',
+        tag: notifTag(data.type),
+        title: notifTitle(data.type, data.payload),
+        body: notifBody(data.type, data.payload),
+      };
+    })
+    .sort((a, b) => (b.createdAt?.getTime?.() || 0) - (a.createdAt?.getTime?.() || 0));
+}
+
+/**
+ * Live squad feed via WebSocket (Socket.IO).
+ * Same callback shape as the old Firestore listener: { me, myTeam, team }.
+ */
+export function subscribeSquadLive(email, onChange, onError) {
+  if (!email) {
+    onChange({ me: null, myTeam: null, team: null });
+    return () => {};
+  }
+
+  const normalized = String(email).trim().toLowerCase();
+  let cancelled = false;
+
+  const onPayload = (payload) => {
+    if (cancelled) return;
+    // Only apply if this snapshot is for us (or has no me while pending edge cases)
+    if (payload?.me?.email && payload.me.email !== normalized) return;
+    onChange(mapSquadPayload(payload));
+  };
+
+  const remove = addListener(squadListeners, normalized, onPayload);
+
+  ensureLiveSocket()
+    .then((s) => {
+      if (cancelled) return;
+      s.emit('squad:refresh');
+    })
+    .catch((err) => {
+      if (!cancelled) onError?.(err);
+    });
+
+  return () => {
+    cancelled = true;
+    remove();
+  };
+}
+
+/**
+ * Live notifications via WebSocket.
+ */
+export function subscribeNotifications(email, onChange, onError) {
+  if (!email) {
+    onChange([]);
+    return () => {};
+  }
+
+  const normalized = String(email).trim().toLowerCase();
+  let cancelled = false;
+
+  const onPayload = (items) => {
+    if (cancelled) return;
+    onChange(mapNotifications(items));
+  };
+
+  const remove = addListener(notifListeners, normalized, onPayload);
+
+  ensureLiveSocket()
+    .then((s) => {
+      if (cancelled) return;
+      s.emit('squad:refresh');
+    })
+    .catch((err) => {
+      if (!cancelled) onError?.(err);
+    });
+
+  return () => {
+    cancelled = true;
+    remove();
+  };
+}
+
+function notifTag(type) {
+  if (String(type || '').startsWith('JOIN')) return 'Squad';
+  if (String(type || '').startsWith('TEAM')) return 'Team';
+  return 'System';
+}
+
+function notifTitle(type, payload = {}) {
+  switch (type) {
+    case 'JOIN_REQUEST':
+      return 'Join request received';
+    case 'JOIN_ACCEPTED':
+      return 'Join request accepted';
+    case 'JOIN_REJECTED':
+      return 'Join request declined';
+    case 'TEAM_STATUS':
+      return `Team ${payload.status || 'updated'}`;
+    case 'TEAM_DELETED':
+      return 'Team deleted';
+    default:
+      return 'Notification';
+  }
+}
+
+function notifBody(type, payload = {}) {
+  switch (type) {
+    case 'JOIN_REQUEST':
+      return `${payload.requesterName || 'An operative'} wants to join your squad.`;
+    case 'JOIN_ACCEPTED':
+      return `You are in ${payload.teamName || 'the team'}.`;
+    case 'JOIN_REJECTED':
+      return `${payload.teamName || 'The team'} declined your request.`;
+    case 'TEAM_STATUS':
+      return payload.feedback || `Status is now ${payload.status || 'updated'}.`;
+    case 'TEAM_DELETED':
+      return `${payload.teamName || 'Your team'} was removed by an admin.`;
+    default:
+      return 'Open Squad for details.';
+  }
+}
+
+function relativeTime(date) {
+  const diff = Math.max(0, Date.now() - date.getTime());
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}

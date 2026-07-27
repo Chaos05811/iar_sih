@@ -1,34 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './competitive.css';
 import PlayerCard from '../shared/PlayerCard';
 import { AGENTS } from '../agent-select/agents';
+import { subscribeSquadLive } from '../lib/liveTeam';
 import {
   approveJoinRequest,
   cancelJoinRequest,
   createTeam,
-  getTeam,
   loadMyTeam,
   rejectJoinRequest,
   requestJoinTeam,
+  saveMyTeam,
   submitTeamForApproval,
-  syncMyTeamFromRegistry,
 } from './teamStore';
 
 const SQUAD_SIZE = 6;
 /** Fill center-out: two mid giants first, then neighbors, then outer wings */
 const FILL_ORDER = [2, 3, 1, 4, 0, 5];
 const SLOT_TIER = ['sm', 'md', 'lg', 'lg', 'md', 'sm'];
-
-const MOCK_PLAYERS = [
-  { id: 'p1', name: 'Aarav Mehta', tag: 'aarav#0421', role: 'Full-Stack' },
-  { id: 'p2', name: 'Isha Kulkarni', tag: 'isha#1190', role: 'UI / UX' },
-  { id: 'p3', name: 'Rohan Deshmukh', tag: 'rohan#3387', role: 'ML / AI' },
-  { id: 'p4', name: 'Simran Kaur', tag: 'simran#7765', role: 'Backend' },
-  { id: 'p5', name: 'Vivaan Shah', tag: 'vivaan#2290', role: 'DevOps' },
-  { id: 'p6', name: 'Ananya Rao', tag: 'ananya#5541', role: 'Data' },
-  { id: 'p7', name: 'Kabir Singh', tag: 'kabir#8802', role: 'Frontend' },
-  { id: 'p8', name: 'Meera Iyer', tag: 'meera#4413', role: 'Product' },
-];
 
 function initialsOf(name) {
   return String(name || 'OP')
@@ -46,13 +35,6 @@ function emptySlot() {
 function agentLookForIndex(i) {
   const a = AGENTS[i % AGENTS.length];
   return { card: a.card, color: a.color, colorRgb: a.colorRgb, agentName: a.name };
-}
-
-function firstEmptyFillIndex(slots) {
-  for (const idx of FILL_ORDER) {
-    if (slots[idx]?.status === 'empty') return idx;
-  }
-  return -1;
 }
 
 function slotsFromTeam(team, playerName, playerId, agentMeta) {
@@ -158,9 +140,11 @@ function CopyIcon() {
   );
 }
 
-function resolvePhase(initialIntent, myTeam) {
+function resolvePhase(initialIntent, myTeam, expectInSquad = false) {
   if (myTeam?.status === 'pending') return 'waiting';
   if (myTeam?.status === 'active') return 'roster';
+  // Profile says they're on a team — stay on roster shell while live data arrives
+  if (expectInSquad) return 'roster';
   if (initialIntent === 'join') return 'join';
   return 'create';
 }
@@ -177,6 +161,8 @@ export default function CompetitivePage({
   agentColor = '#2fe0c9',
   agentColorRgb = null,
   initialIntent = null,
+  /** True when profile says LEADER/MEMBER — skip Create/Join flash while live data arrives */
+  expectInSquad = false,
   onBack = () => {},
   isNested = false,
 }) {
@@ -190,28 +176,21 @@ export default function CompetitivePage({
   );
 
   const [myTeam, setMyTeam] = useState(() => loadMyTeam());
-  const [phase, setPhase] = useState(() => resolvePhase(initialIntent, loadMyTeam()));
+  const [phase, setPhase] = useState(() =>
+    resolvePhase(initialIntent, loadMyTeam(), expectInSquad)
+  );
   const [teamNameInput, setTeamNameInput] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [formError, setFormError] = useState('');
   const [createdCode, setCreatedCode] = useState(myTeam?.code || '');
   const [createdName, setCreatedName] = useState(myTeam?.teamName || '');
   const [copied, setCopied] = useState(false);
-  const [teamSnapshot, setTeamSnapshot] = useState(() => (myTeam ? getTeam(myTeam.code) : null));
+  const [teamSnapshot, setTeamSnapshot] = useState(null);
 
   const [slots, setSlots] = useState(() => {
-    const team = myTeam ? getTeam(myTeam.code) : null;
-    if (team) {
-      return slotsFromTeam(
-        team,
-        playerName,
-        playerId,
-        {
-          card: agentCard || AGENTS[4]?.card || AGENTS[0].card,
-          color: agentColor,
-          colorRgb: agentColorRgb,
-        }
-      );
+    const existing = loadMyTeam();
+    if (existing?.status === 'active' || expectInSquad) {
+      return Array.from({ length: SQUAD_SIZE }, emptySlot);
     }
     const arr = Array.from({ length: SQUAD_SIZE }, emptySlot);
     arr[FILL_ORDER[0]] = hostSlot(playerId, playerName, {
@@ -222,45 +201,64 @@ export default function CompetitivePage({
     return arr;
   });
 
-  const [rejectedIds, setRejectedIds] = useState([]);
   const [approvalState, setApprovalState] = useState(() => loadMyTeam()?.approvalState || 'idle');
   const pendingTimers = useRef({});
   const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
 
-  const refreshTeam = useCallback(async (options = {}) => {
-    const { syncSlots = false } = options;
-    const synced = await syncMyTeamFromRegistry(playerId);
-    setMyTeam(synced);
-    if (synced?.approvalState) setApprovalState(synced.approvalState);
-    if (!synced) {
-      setTeamSnapshot(null);
-      return synced;
-    }
-    const team = getTeam(synced.code);
-    setTeamSnapshot(team);
-    if (synced.status === 'active' && team) {
-      setPhase('roster');
-      if (synced.role === 'member' || syncSlots) {
-        setSlots(slotsFromTeam(team, playerName, playerId, agentMeta));
+  // Realtime: user + team + join requests via Firestore listeners (no HTTP poll)
+  useEffect(() => {
+    if (!playerId || String(playerId).startsWith('player:')) return undefined;
+
+    const unsub = subscribeSquadLive(
+      playerId,
+      ({ myTeam: nextMy, team }) => {
+        if (nextMy) saveMyTeam(nextMy);
+        else if (!nextMy && loadMyTeam()?.status === 'pending') {
+          /* keep local pending until listener confirms */
+        } else if (!expectInSquad) {
+          saveMyTeam(nextMy);
+        }
+
+        if (nextMy) setMyTeam(nextMy);
+        else if (!expectInSquad) setMyTeam(null);
+
+        if (team) setTeamSnapshot(team);
+
+        if (nextMy?.approvalState) setApprovalState(nextMy.approvalState);
+
+        if (nextMy?.status === 'active') {
+          if (team) {
+            setCreatedCode(team.code || nextMy.code || '');
+            setCreatedName(team.name || nextMy.teamName || '');
+            setSlots(slotsFromTeam(team, playerName, playerId, agentMeta));
+          }
+          setPhase((prev) => (prev === 'created' ? prev : 'roster'));
+        } else if (nextMy?.status === 'pending') {
+          setPhase('waiting');
+          if (team?.name) setCreatedName(team.name);
+          if (team?.code) setCreatedCode(team.code);
+        } else if (!nextMy && !expectInSquad) {
+          setPhase((prev) => {
+            if (prev === 'create' || prev === 'join' || prev === 'created') return prev;
+            return resolvePhase(initialIntent, null, false);
+          });
+        }
+      },
+      (err) => {
+        console.warn('[squad-live]', err?.message || err);
       }
-    } else if (synced.status === 'pending') {
-      setPhase('waiting');
+    );
+
+    return unsub;
+  }, [playerId, playerName, agentMeta, initialIntent, expectInSquad]);
+
+  useEffect(() => {
+    if (expectInSquad) return;
+    if (initialIntent === 'create' || initialIntent === 'join') {
+      const existing = loadMyTeam();
+      if (!existing) setPhase(initialIntent === 'join' ? 'join' : 'create');
     }
-    return synced;
-  }, [playerId, playerName, agentMeta]);
-
-  useEffect(() => {
-    refreshTeam({ syncSlots: true });
-  }, [refreshTeam, initialIntent]);
-
-  // Poll registry while waiting / for live join-request updates
-  useEffect(() => {
-    if (phase !== 'waiting' && phase !== 'roster') return undefined;
-    const id = setInterval(() => {
-      refreshTeam();
-    }, 2500);
-    return () => clearInterval(id);
-  }, [phase, refreshTeam]);
+  }, [initialIntent, expectInSquad]);
 
   useEffect(() => {
     return () => {
@@ -268,14 +266,8 @@ export default function CompetitivePage({
     };
   }, []);
 
-  const addedIds = slots.filter((s) => s.status !== 'empty').map((s) => s.player.id);
   const filledCount = slots.filter((s) => s.status === 'filled').length;
   const squadFull = filledCount === SQUAD_SIZE;
-
-  const suggestions = useMemo(
-    () => MOCK_PLAYERS.filter((p) => !addedIds.includes(p.id) && !rejectedIds.includes(p.id)),
-    [addedIds, rejectedIds]
-  );
 
   const pendingRequests = teamSnapshot?.pending || [];
   const titleName = myTeam?.teamName || createdName || 'Competitive';
@@ -340,50 +332,16 @@ export default function CompetitivePage({
     setPhase('join');
   }
 
-  async function handleApproveRequest(requesterId) {
+  async function handleApproveRequest(requestId) {
     if (!myTeam?.code) return;
-    const result = await approveJoinRequest(myTeam.code, requesterId);
-    if (result.ok) {
-      setTeamSnapshot(result.team);
-      setSlots(slotsFromTeam(result.team, playerName, playerId, agentMeta));
-    }
+    const result = await approveJoinRequest(myTeam.code, requestId);
+    if (!result.ok) setFormError(result.error || 'Could not accept request.');
   }
 
-  async function handleRejectRequest(requesterId) {
+  async function handleRejectRequest(requestId) {
     if (!myTeam?.code) return;
-    const result = await rejectJoinRequest(myTeam.code, requesterId);
-    if (result.ok) setTeamSnapshot(result.team);
-  }
-
-  function handleAccept(player) {
-    if (!isLeader) return;
-    const idx = firstEmptyFillIndex(slots);
-    if (idx === -1) return;
-
-    const look = agentLookForIndex(FILL_ORDER.indexOf(idx) + filledCount);
-    const enriched = {
-      ...player,
-      card: look.card,
-      color: look.color,
-      colorRgb: look.colorRgb,
-    };
-
-    setSlots((prev) => prev.map((s, i) => (i === idx ? { status: 'pending', player: enriched } : s)));
-
-    const t = setTimeout(() => {
-      setSlots((prev) =>
-        prev.map((s, i) =>
-          i === idx && s.status === 'pending' ? { status: 'filled', player: enriched } : s
-        )
-      );
-      delete pendingTimers.current[idx];
-    }, 1300);
-    pendingTimers.current[idx] = t;
-  }
-
-  function handleReject(playerIdToReject) {
-    if (!isLeader) return;
-    setRejectedIds((prev) => [...prev, playerIdToReject]);
+    const result = await rejectJoinRequest(myTeam.code, requestId);
+    if (!result.ok) setFormError(result.error || 'Could not reject request.');
   }
 
   function handleRemove(idx) {
@@ -729,64 +687,27 @@ export default function CompetitivePage({
         {isLeader
           ? !squadFull && (
               <section className="cq-search">
-                {pendingRequests.length > 0 && (
-                  <div className="cq-pending-block">
-                    <div className="cq-search-head cq-search-head--label">
-                      <span className="cq-suggestions-label">// Join Requests</span>
-                    </div>
-                    <div className="cq-search-results">
-                      {pendingRequests.map((p) => (
-                        <div className="cq-search-row" key={p.id}>
-                          <span className="cq-avatar sm">{initialsOf(p.name)}</span>
-                          <span className="info">
-                            <span className="name">{p.name}</span>
-                            <span className="tag">Awaiting your approval</span>
-                          </span>
-                          <div className="cq-row-actions">
-                            <button
-                              type="button"
-                              className="cq-reject-btn"
-                              onClick={() => handleRejectRequest(p.id)}
-                            >
-                              <XIcon />
-                              <span>Reject</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="cq-accept-btn"
-                              onClick={() => handleApproveRequest(p.id)}
-                            >
-                              <CheckIcon />
-                              <span>Accept</span>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 <div className="cq-search-head cq-search-head--label">
                   <span className="cq-suggestions-label">// Available Operatives</span>
                 </div>
                 <div className="cq-search-results">
-                  {suggestions.length === 0 && (
-                    <div className="cq-search-empty">No more operatives available.</div>
+                  {pendingRequests.length === 0 && (
+                    <div className="cq-search-empty">
+                      No join requests yet. Share your team code — requesters appear here live.
+                    </div>
                   )}
-                  {suggestions.map((p) => (
+                  {pendingRequests.map((p) => (
                     <div className="cq-search-row" key={p.id}>
                       <span className="cq-avatar sm">{initialsOf(p.name)}</span>
                       <span className="info">
                         <span className="name">{p.name}</span>
-                        <span className="tag">
-                          {p.tag} · {p.role}
-                        </span>
+                        <span className="tag">{p.email || 'Awaiting your approval'}</span>
                       </span>
                       <div className="cq-row-actions">
                         <button
                           type="button"
                           className="cq-reject-btn"
-                          onClick={() => handleReject(p.id)}
+                          onClick={() => handleRejectRequest(p.id)}
                           aria-label={`Reject ${p.name}`}
                           title="Reject"
                         >
@@ -796,7 +717,7 @@ export default function CompetitivePage({
                         <button
                           type="button"
                           className="cq-accept-btn"
-                          onClick={() => handleAccept(p)}
+                          onClick={() => handleApproveRequest(p.id)}
                           aria-label={`Accept ${p.name}`}
                           title="Accept"
                         >

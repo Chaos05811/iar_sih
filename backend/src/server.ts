@@ -1,6 +1,8 @@
+import http from "node:http";
 import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { getFirebaseAdmin, hasFirebaseCredentials } from "./config/firebase.js";
+import { initRealtime } from "./realtime/io.js";
 
 // Initialize Admin early so boot fails loudly if credentials are missing.
 try {
@@ -11,7 +13,10 @@ try {
   throw error;
 }
 
-app.listen(env.PORT, () => {
+const server = http.createServer(app);
+initRealtime(server);
+
+server.listen(env.PORT, () => {
   console.log(`[boot] Backend API listening on http://localhost:${env.PORT}`);
   console.log(`[boot] AUTH_BYPASS_ENABLED=${env.AUTH_BYPASS_ENABLED}`);
   console.log(`[boot] FIREBASE_PROJECT_ID=${env.FIREBASE_PROJECT_ID ?? "(unset)"}`);

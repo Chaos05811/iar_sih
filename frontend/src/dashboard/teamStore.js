@@ -50,6 +50,39 @@ export function saveMyTeam(myTeam) {
   persistMyTeam(myTeam);
 }
 
+/**
+ * Instant stub from profile so Squad never flashes Create/Join while Firestore hydrates.
+ * Does not overwrite a richer cached team for the same teamId.
+ */
+export function seedMyTeamFromProfile(me) {
+  if (!me) return null;
+  const onTeam =
+    me.role === 'LEADER' || me.role === 'MEMBER' || Boolean(me.teamId);
+  if (!onTeam) return null;
+
+  const existing = loadMyTeam();
+  if (
+    existing?.status === 'active' &&
+    existing?.teamId &&
+    (!me.teamId || existing.teamId === me.teamId)
+  ) {
+    return existing;
+  }
+
+  const stub = {
+    code: existing?.code || '',
+    teamId: me.teamId || existing?.teamId || null,
+    teamName: existing?.teamName || 'Squad',
+    role: me.role === 'LEADER' ? 'leader' : 'member',
+    status: 'active',
+    playerId: me.email,
+    playerName: me.name,
+    approvalState: existing?.approvalState,
+  };
+  persistMyTeam(stub);
+  return stub;
+}
+
 export function getTeam(code) {
   if (!cache.team) return null;
   if (code && String(cache.team.code).toUpperCase() !== String(code).toUpperCase()) {
@@ -250,7 +283,7 @@ export async function cancelJoinRequest() {
 export async function approveJoinRequest(_code, requestId) {
   try {
     await api.respondJoinRequest(requestId, 'accept');
-    await refreshFromApi();
+    // Live listeners refresh roster / pending lists.
     return { ok: true, team: cache.team };
   } catch (error) {
     return { ok: false, error: error.message };
@@ -260,7 +293,6 @@ export async function approveJoinRequest(_code, requestId) {
 export async function rejectJoinRequest(_code, requestId) {
   try {
     await api.respondJoinRequest(requestId, 'reject');
-    await refreshFromApi();
     return { ok: true, team: cache.team };
   } catch (error) {
     return { ok: false, error: error.message };

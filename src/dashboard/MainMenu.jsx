@@ -3,8 +3,9 @@ import './mainmenu.css';
 import CompetitivePage from './CompetitivePage';
 import MainPage from './MainPage';
 import OperativeMarket from './OperativeMarket';
+import { AGENTS } from '../agent-select/agents';
 import videoSrc from './assets/DUELISTS __ Official Launch Cinematic Trailer - VALORANT_1080p.mp4';
-import bg1 from './assets/background1.png';
+import homeVideoSrc from './assets/valocinematic2.mp4';
 import bg3 from './assets/background3.jpeg';
 import bg22 from './assets/background22.png';
 
@@ -92,6 +93,11 @@ export default function MainMenu() {
     localStorage.getItem('sihPlayerName') ||
     'Guest Operative';
 
+  const selectedAgent = useMemo(() => {
+    const id = Number(localStorage.getItem('sihSelectedAgent') || 0);
+    return AGENTS.find((a) => a.id === id) || null;
+  }, []);
+
   const activeIndex = NAV_ITEMS.findIndex((item) => item.id === activeTab);
   const leftNavItems = NAV_ITEMS.slice(0, activeIndex);
   const rightNavItems = NAV_ITEMS.slice(activeIndex + 1);
@@ -100,10 +106,16 @@ export default function MainMenu() {
   let bgContent = null;
   if (activeTab === 'home') {
     bgContent = (
-      <div
-        className="mm-bg"
-        style={{ backgroundImage: `url(${bg1})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
-      />
+      <div className="mm-bg mm-bg-video">
+        <video
+          className="mm-bg-video-el"
+          src={homeVideoSrc}
+          autoPlay
+          loop
+          muted
+          playsInline
+        />
+      </div>
     );
   } else if (activeTab === 'squad') {
     bgContent = (
@@ -198,9 +210,12 @@ export default function MainMenu() {
       <div className="mm-body">
         <main className={stageClass}>
           {activeTab === 'home' ? (
-            <div className="mm-embed">
+            <div className="mm-embed mm-embed-clear">
               <MainPage
                 playerName={playerName}
+                agentCard={selectedAgent?.card || null}
+                agentColor={selectedAgent?.color || '#2fe0c9'}
+                agentColorRgb={selectedAgent?.colorRgb || null}
                 registration={{
                   name: playerName,
                   email: profile?.email || 'operative@sih-sprint.in',

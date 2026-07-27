@@ -1,17 +1,6 @@
 import React from 'react';
+import PlayerCard from '../shared/PlayerCard';
 import './mainpage.css';
-
-/**
- * Same tier system as OperativeMarket — the current player has a tier too,
- * so the HQ screen and the market screen read as one continuous system.
- */
-const TIERS = {
-  select: { label: 'Select', color: '#6b8fae' },
-  deluxe: { label: 'Deluxe', color: '#2fe0c9' },
-  premium: { label: 'Premium', color: '#4f8cff' },
-  exclusive: { label: 'Exclusive', color: '#ff6b6b' },
-  ultra: { label: 'Ultra', color: '#ff3b54' },
-};
 
 function initialsOf(name) {
   return name
@@ -20,14 +9,6 @@ function initialsOf(name) {
     .join('')
     .slice(0, 2)
     .toUpperCase();
-}
-
-function TierMarkIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
-      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-    </svg>
-  );
 }
 
 function UserIcon() {
@@ -103,17 +84,14 @@ function CompassIcon() {
 }
 
 /**
- * Home / HQ screen — player card on the left (unchanged), a spacious
- * registration-record readout in the middle showing what was captured at
- * signup, open breathing room, then small, elegant Create Squad / Join
- * Squad buttons pinned to the right.
+ * Home / HQ screen — shared PlayerCard on the left, registration readout
+ * in the middle, Create Squad / Join Squad on the right.
  */
 export default function MainPage({
   playerName = 'Aarav Mehta',
-  playerTag = 'aarav#0421',
-  tier = 'ultra',
-  squadStatus = 'Not in a Squad',
-  reputation = 82,
+  agentCard = null,
+  agentColor = '#2fe0c9',
+  agentColorRgb = null,
   registration = {
     name: 'Aarav Mehta',
     email: 'aarav.mehta@sihsprint.in',
@@ -125,8 +103,6 @@ export default function MainPage({
   onCreateSquad = () => {},
   onJoinSquad = () => {},
 }) {
-  const tierInfo = TIERS[tier];
-
   const fields = [
     { icon: <UserIcon />, label: 'Name', value: registration.name },
     { icon: <MailIcon />, label: 'Email', value: registration.email },
@@ -142,36 +118,22 @@ export default function MainPage({
       <div className="mp-bg-grid" />
       <div className="mp-scan" />
 
-      {/* ---------------- Body ---------------- */}
       <main className="mp-body">
-        {/* Profile card — unchanged */}
-        <div className="mp-profile-card" style={{ '--tier-color': tierInfo.color }}>
-          <div className="mp-avatar-wrap">
-            <span className="mp-avatar">{initialsOf(playerName)}</span>
-            <span className="mp-tier-badge">
-              <TierMarkIcon />
-            </span>
-          </div>
-
-          <span className="mp-name">{playerName}</span>
-          <span className="mp-tag">{playerTag}</span>
-
-          <span className="mp-tier-pill">{tierInfo.label} Operative</span>
-
-          <div className="mp-rep">
-            <div className="mp-rep-head">
-              <span>Reputation</span>
-              <span>{reputation}%</span>
+        <div className="mp-profile-card">
+          {agentCard ? (
+            <PlayerCard
+              playerName={playerName}
+              color={agentColor}
+              colorRgb={agentColorRgb}
+              cardSrc={agentCard}
+            />
+          ) : (
+            <div className="mp-avatar-wrap">
+              <span className="mp-avatar">{initialsOf(playerName)}</span>
             </div>
-            <div className="mp-rep-track">
-              <div className="mp-rep-fill" style={{ width: `${reputation}%` }} />
-            </div>
-          </div>
-
-          <span className="mp-squad-status">{squadStatus}</span>
+          )}
         </div>
 
-        {/* Registration info — styled like the SignUp form fields */}
         <div className="mp-info-panel">
           <div className="mp-field-grid">
             {fields.map((f) => (
@@ -192,10 +154,8 @@ export default function MainPage({
           </div>
         </div>
 
-        {/* Breathing room */}
         <div className="mp-spacer" />
 
-        {/* Small, elegant primary actions */}
         <div className="mp-cta-group">
           <button type="button" className="mp-cta-btn mp-cta-create" onClick={onCreateSquad}>
             <ShieldPlusIcon />

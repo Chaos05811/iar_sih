@@ -172,11 +172,11 @@ body:has(.agent-select) {
 }
 
 .agent-select .grid-header {
-  width: 100%;
+  width: fit-content;
   max-width: min(100%, 340px);
-  margin-bottom: clamp(8px, 1.5vh, 12px);
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--divider);
+  margin-bottom: clamp(10px, 1.8vh, 14px);
+  padding: 0;
+  border-bottom: none;
 }
 
 .agent-select .grid-header-label {
@@ -186,11 +186,30 @@ body:has(.agent-select) {
   letter-spacing: 3px;
   text-transform: uppercase;
   color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(236, 232, 225, 0.22);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+    0 0 18px rgba(255, 255, 255, 0.08),
+    0 0 28px rgba(var(--agent-color-rgb), 0.18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  white-space: nowrap;
 }
 
 .agent-select .grid-header-label span {
   color: var(--agent-color);
   transition: color var(--transition-tile) var(--ease);
+  margin-left: 0.35em;
 }
 
 .agent-select .agent-grid {
@@ -198,10 +217,11 @@ body:has(.agent-select) {
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   gap: var(--grid-gap);
-  width: 100%;
+  width: min(100%, 340px);
   max-width: min(100%, 340px);
   aspect-ratio: 1 / 1;
   max-height: min(42vh, 340px);
+  flex: 0 0 auto;
 }
 
 .agent-select .agent-tile {
@@ -213,11 +233,13 @@ body:has(.agent-select) {
   border: 1.5px solid var(--border-muted);
   transition:
     border-color var(--transition-tile) var(--ease),
-    transform var(--transition-tile) var(--ease),
-    box-shadow var(--transition-tile) var(--ease);
+    box-shadow var(--transition-tile) var(--ease),
+    filter var(--transition-tile) var(--ease);
   outline: none;
   background: rgba(10, 14, 20, 0.65);
   padding: 0;
+  /* Keep tile footprint identical when selected/hovered */
+  transform: none !important;
 }
 
 .agent-select .agent-tile img {
@@ -226,19 +248,20 @@ body:has(.agent-select) {
   object-fit: cover;
   object-position: top center;
   display: block;
-  transition: filter var(--transition-tile) var(--ease), transform 250ms var(--ease);
+  transition: filter var(--transition-tile) var(--ease);
   filter: brightness(0.7) saturate(0.85);
+  transform: none !important;
 }
 
 .agent-select .agent-tile:hover img {
   filter: brightness(0.95) saturate(1.05);
-  transform: scale(1.04);
+  transform: none !important;
 }
 
 .agent-select .agent-tile:hover {
   border-color: rgba(255, 255, 255, 0.45);
   box-shadow: 0 0 12px rgba(255, 255, 255, 0.1);
-  transform: scale(1.02);
+  transform: none !important;
 }
 
 .agent-select .agent-tile.selected {
@@ -247,12 +270,13 @@ body:has(.agent-select) {
     0 0 0 1px var(--agent-color),
     0 0 20px rgba(var(--agent-color-rgb), 0.35),
     inset 0 0 14px rgba(var(--agent-color-rgb), 0.12);
-  transform: scale(1.03);
+  transform: none !important;
   z-index: 2;
 }
 
 .agent-select .agent-tile.selected img {
   filter: brightness(1) saturate(1.1);
+  transform: none !important;
 }
 
 .agent-select .agent-tile.selected::before,
@@ -350,6 +374,7 @@ body:has(.agent-select) {
   letter-spacing: 2px;
   text-transform: uppercase;
   line-height: 1;
+  min-height: 1em;
   color: var(--agent-color);
   text-shadow: 0 0 24px rgba(var(--agent-color-rgb), 0.35);
   margin-bottom: 6px;
@@ -375,9 +400,10 @@ body:has(.agent-select) {
   text-align: right;
   margin-left: auto;
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  min-height: calc(1.55em * 3);
 }
 
 .agent-select .info-desc.fade-out {
@@ -391,149 +417,14 @@ body:has(.agent-select) {
   transition: opacity var(--transition-text) var(--ease), transform var(--transition-text) var(--ease);
 }
 
-/* ========== THIN + LONG PLAYER CARD ========== */
-.agent-select .player-card-wrapper {
-  position: relative;
-  width: var(--card-w);
-  /* Tall portrait: thin & long so full card art fits */
-  aspect-ratio: 9 / 23;
-  height: auto;
-  max-height: min(68vh, 620px);
-  /* Center under description, then nudge slightly left */
+/* ========== PLAYER CARD LAYOUT (visuals live in shared/playerCard.css) ========== */
+.agent-select .player-card {
+  /* Center under description, then slight left — nudge a few px right */
   align-self: flex-end;
   margin-top: auto;
   margin-bottom: clamp(4px, 1vh, 12px);
-  margin-right: calc((min(440px, 100%) - var(--card-w)) / 2 + clamp(18px, 2.5vw, 40px));
+  margin-right: calc((min(440px, 100%) - var(--card-w)) / 2 + clamp(18px, 2.5vw, 40px) - 8px);
   margin-left: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex-shrink: 1;
-  min-height: 0;
-}
-
-.agent-select .val-card-top-bar {
-  width: 100%;
-  height: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 4px;
-  flex-shrink: 0;
-}
-
-.agent-select .val-card-top-line {
-  flex: 1;
-  height: 2px;
-  background: var(--agent-color);
-  box-shadow: 0 0 8px rgba(var(--agent-color-rgb), 0.6);
-  transition: background var(--transition-card) var(--ease);
-}
-
-.agent-select .val-card-top-notch {
-  width: 14px;
-  height: 6px;
-  background: var(--agent-color);
-  clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
-  transition: background var(--transition-card) var(--ease);
-}
-
-.agent-select .val-card-body {
-  position: relative;
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-  border: 2px solid var(--agent-color);
-  background: rgba(8, 12, 18, 0.95);
-  box-shadow:
-    0 16px 45px rgba(0, 0, 0, 0.85),
-    0 0 38px rgba(var(--agent-color-rgb), 0.32),
-    inset 0 0 20px rgba(var(--agent-color-rgb), 0.12);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  transition: border-color var(--transition-card) var(--ease), box-shadow var(--transition-card) var(--ease);
-  /* Softer point so more of the art stays visible */
-  clip-path: polygon(0 0, 100% 0, 100% 92%, 50% 100%, 0 92%);
-}
-
-.agent-select .val-card-img-container {
-  position: relative;
-  width: 100%;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  background: #0a0e14;
-}
-
-.agent-select .val-card-img-container img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  /* Show the whole player-card image */
-  object-fit: contain;
-  object-position: center top;
-  opacity: 0;
-  transition: opacity var(--transition-card) var(--ease);
-  will-change: opacity;
-}
-.agent-select .val-card-img-container img.active {
-  opacity: 1;
-}
-
-.agent-select .val-card-name-banner {
-  width: 100%;
-  padding: clamp(6px, 1vh, 9px) 8px;
-  background: var(--agent-color);
-  text-align: center;
-  z-index: 6;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
-  transition: background var(--transition-card) var(--ease);
-  flex-shrink: 0;
-}
-
-.agent-select .val-card-name-banner span {
-  font-family: var(--font-display);
-  font-size: clamp(12px, 1.6vw, 16px);
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  color: #0A0E14;
-  text-transform: uppercase;
-  word-break: break-word;
-}
-
-.agent-select .val-card-tagline {
-  font-family: var(--font-body);
-  font-size: clamp(9px, 1.2vw, 10.5px);
-  color: rgba(236, 232, 225, 0.7);
-  text-align: center;
-  margin-top: 4px;
-  letter-spacing: 0.5px;
-  padding: 0 6px 10px;
-  flex-shrink: 0;
-}
-
-.agent-select .val-card-side-accents {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  right: 10px;
-  display: flex;
-  justify-content: space-between;
-  pointer-events: none;
-}
-
-.agent-select .val-card-accent-bar {
-  width: 20px;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.85);
-  transform: rotate(-35deg);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.5);
-}
-.agent-select .val-card-accent-bar.right {
-  transform: rotate(35deg);
 }
 
 /* ========== BOTTOM BAR ========== */
@@ -660,7 +551,7 @@ body:has(.agent-select) {
     -webkit-line-clamp: 5;
   }
 
-  .agent-select .player-card-wrapper {
+  .agent-select .player-card {
     margin: 8px auto 4px;
     --card-w: clamp(128px, 36vw, 168px);
     max-height: min(58vh, 520px);
@@ -682,7 +573,7 @@ body:has(.agent-select) {
     letter-spacing: 3px;
   }
 
-  .agent-select .player-card-wrapper {
+  .agent-select .player-card {
     --card-w: clamp(118px, 42vw, 150px);
     aspect-ratio: 9 / 22;
   }
@@ -693,7 +584,7 @@ body:has(.agent-select) {
     -webkit-line-clamp: 2;
   }
 
-  .agent-select .player-card-wrapper {
+  .agent-select .player-card {
     max-height: min(58vh, 460px);
     --card-w: clamp(120px, 12vw, 150px);
   }
@@ -706,7 +597,7 @@ body:has(.agent-select) {
 @media (prefers-reduced-motion: reduce) {
   .agent-select .agent-tile,
   .agent-select .agent-tile img,
-  .agent-select .val-card-img-container img,
+  .agent-select .player-card__img img,
   .agent-select .info-desc,
   .agent-select .lockin-btn {
     transition: none !important;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AGENTS, ROLE_ICONS } from './agents';
+import PlayerCard from '../shared/PlayerCard';
 import './agentSelect.css';
 
 function getPlayerName() {
@@ -142,40 +143,13 @@ export default function AgentSelect() {
               <div className={`info-desc ${descFade}`}>{agent.description}</div>
             </div>
 
-            <div className="player-card-wrapper">
-              <div className="val-card-top-bar">
-                <div className="val-card-top-line" />
-                <div className="val-card-top-notch" />
-                <div className="val-card-top-line" />
-              </div>
-
-              <div
-                className="val-card-body"
-                style={{
-                  borderColor: agent.color,
-                  boxShadow: `0 16px 45px rgba(0,0,0,0.85), 0 0 38px rgba(${agent.colorRgb}, 0.32), inset 0 0 20px rgba(${agent.colorRgb}, 0.12)`,
-                }}
-              >
-                <div className="val-card-img-container">
-                  {AGENTS.map((a) => (
-                    <img
-                      key={a.id}
-                      src={a.card}
-                      alt={a.name}
-                      className={a.id === selectedId ? 'active' : ''}
-                    />
-                  ))}
-                </div>
-                <div className="val-card-name-banner" style={{ background: agent.color }}>
-                  <span>{playerName.toUpperCase()}</span>
-                </div>
-                <div className="val-card-tagline">SIH Sprint 2026</div>
-                <div className="val-card-side-accents">
-                  <div className="val-card-accent-bar" />
-                  <div className="val-card-accent-bar right" />
-                </div>
-              </div>
-            </div>
+            <PlayerCard
+              playerName={playerName}
+              color={agent.color}
+              colorRgb={agent.colorRgb}
+              agents={AGENTS}
+              selectedId={selectedId}
+            />
           </div>
         </div>
 

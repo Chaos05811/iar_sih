@@ -169,6 +169,12 @@ body.cursor-hover .cursor-ring .cr-circle {
   transform: scale(1.05);
 }
 
+.audio-toggle--dash {
+  z-index: 10050;
+  bottom: 1.25rem;
+  right: 1.25rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cursor-ring {
     transition: none !important;

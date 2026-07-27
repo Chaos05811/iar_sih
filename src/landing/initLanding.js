@@ -20,7 +20,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       var fill = document.getElementById('preloaderFill');
       var status = document.getElementById('preloaderStatus');
       var statusMsgs = ['INITIALIZING BRIEFING…', 'LOADING OPERATIVE FILE…', 'READY.'];
-      var PRELOAD_DURATION = 4600; // ~4.5-5s, gives the SIH/SPRINT title animation room to land
+      var PRELOAD_DURATION = 2000; // 2s loading screen
 
       function hidePreloader() {
         preloader.classList.add('is-hidden');
@@ -80,12 +80,8 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       }
 
       /* ---------------------------------------------------------
-         MISSION MAP — moving unit blips (2 blue, 3 red)
-         Confinement is read straight from the map image's own pixels
-         (alpha for transparent art, brightness for black-background
-         art): a dot
-         is only allowed on pixels where the map art is opaque, so
-         units can never wander onto the transparent background.
+         MISSION MAP — 2 blue + 2 red dots stay inside gray map art
+         (black background is non-walkable)
          --------------------------------------------------------- */
       var mapStage = document.getElementById('heroMapStage');
       var mapImg = mapStage ? mapStage.querySelector('img') : null;
@@ -101,8 +97,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
           document.getElementById('dot-b1'),
           document.getElementById('dot-b2'),
           document.getElementById('dot-r1'),
-          document.getElementById('dot-r2'),
-          document.getElementById('dot-r3')
+          document.getElementById('dot-r2')
         ].filter(Boolean);
         if (!dotEls.length) return;
 
@@ -116,32 +111,74 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
           canvas.height = h;
           var ctx = canvas.getContext('2d', { willReadFrequently: true });
           ctx.drawImage(mapImg, 0, 0, w, h);
-          pixels = ctx.getImageData(0, 0, w, h).data;
+          pixels = ctx.getImageData(0, 0, w, h);
+          // Knock out near-black so only the map PNG art is visible
+          var data = pixels.data;
+          for (var pi = 0; pi < data.length; pi += 4) {
+            var br = Math.max(data[pi], data[pi + 1], data[pi + 2]);
+            if (br < 18) {
+              data[pi + 3] = 0;
+            }
+          }
+          ctx.putImageData(pixels, 0, 0);
+          mapImg.src = canvas.toDataURL('image/png');
+          pixels = pixels.data;
         } catch (e) {
           pixels = null;
         }
 
-        function isWalkable(px, py) {
-          if (px < 0 || py < 0 || px >= w || py >= h) return false;
-          if (!pixels) return true;
+        function sampleBrightness(px, py) {
+          if (px < 0 || py < 0 || px >= w || py >= h) return 0;
+          if (!pixels) return 255;
           var idx = ((py | 0) * w + (px | 0)) * 4;
-          var a = pixels[idx + 3];
-          if (a < 40) return false;
-          var r = pixels[idx], g = pixels[idx + 1], b = pixels[idx + 2];
-          var brightness = Math.max(r, g, b);
-          return brightness > 18;
+          if (pixels[idx + 3] < 40) return 0;
+          return Math.max(pixels[idx], pixels[idx + 1], pixels[idx + 2]);
+        }
+
+        // Gray map floor is walkable; pure black void is not.
+        // Sample a small neighborhood so dots stay away from edges.
+        function isWalkable(px, py) {
+          if (sampleBrightness(px, py) < 32) return false;
+          var pad = Math.max(4, Math.round(w * 0.004));
+          return (
+            sampleBrightness(px - pad, py) >= 28 &&
+            sampleBrightness(px + pad, py) >= 28 &&
+            sampleBrightness(px, py - pad) >= 28 &&
+            sampleBrightness(px, py + pad) >= 28
+          );
         }
 
         function findWalkablePoint() {
-          for (var i = 0; i < 500; i++) {
+          for (var i = 0; i < 800; i++) {
             var x = Math.random() * w;
             var y = Math.random() * h;
             if (isWalkable(x, y)) return { x: x, y: y };
           }
-          return { x: w / 2, y: h / 2 };
+          return { x: w * 0.5, y: h * 0.55 };
         }
 
-        var SPEED = w * 0.0011;
+        // Map natural image coords → % of stage, accounting for object-fit: contain
+        function contentRect() {
+          var sw = mapStage.clientWidth || 1;
+          var sh = mapStage.clientHeight || 1;
+          var ir = w / h;
+          var sr = sw / sh;
+          var dw, dh, ox, oy;
+          if (sr > ir) {
+            dh = sh;
+            dw = dh * ir;
+            ox = (sw - dw) / 2;
+            oy = 0;
+          } else {
+            dw = sw;
+            dh = dw / ir;
+            ox = 0;
+            oy = (sh - dh) / 2;
+          }
+          return { sw: sw, sh: sh, dw: dw, dh: dh, ox: ox, oy: oy };
+        }
+
+        var SPEED = w * 0.00125;
 
         var units = dotEls.map(function (el) {
           var start = findWalkablePoint();
@@ -158,8 +195,11 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
         });
 
         function place(u) {
-          u.el.style.left = (u.x / w * 100) + '%';
-          u.el.style.top = (u.y / h * 100) + '%';
+          var r = contentRect();
+          var left = r.ox + (u.x / w) * r.dw;
+          var top = r.oy + (u.y / h) * r.dh;
+          u.el.style.left = (left / r.sw * 100) + '%';
+          u.el.style.top = (top / r.sh * 100) + '%';
         }
 
         function stepUnits() {
@@ -169,7 +209,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
               var dir = Math.random() * Math.PI * 2;
               u.vx = Math.cos(dir) * SPEED;
               u.vy = Math.sin(dir) * SPEED;
-              u.turnTimer = 60 + Math.random() * 140;
+              u.turnTimer = 50 + Math.random() * 120;
             }
 
             var nx = u.x + u.vx;
@@ -180,7 +220,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
               u.y = ny;
             } else {
               var placed = false;
-              for (var i = 0; i < 10; i++) {
+              for (var i = 0; i < 12; i++) {
                 var dir2 = Math.random() * Math.PI * 2;
                 var tvx = Math.cos(dir2) * SPEED;
                 var tvy = Math.sin(dir2) * SPEED;
@@ -195,23 +235,24 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
                   break;
                 }
               }
-              if (!placed) {
-                u.turnTimer = 0;
-              }
+              if (!placed) u.turnTimer = 0;
             }
 
             place(u);
           });
         }
 
-        // Place once before revealing — avoids the 0,0 corner flash
         units.forEach(function (u) {
           place(u);
           u.el.style.visibility = 'visible';
         });
 
+        window.addEventListener('resize', function () {
+          units.forEach(place);
+        });
+
         if (!reducedMotion) {
-          mapIntervalId = setInterval(stepUnits, 45);
+          mapIntervalId = setInterval(stepUnits, 40);
         }
       }
 
@@ -226,6 +267,23 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
           mapImg.addEventListener('load', onMapLoad);
         }
       }
+
+      /* ---------------------------------------------------------
+         SMOOTH IN-PAGE NAV (single-page scroll)
+         --------------------------------------------------------- */
+      var navLinks = document.querySelectorAll('.navbar a[href^="#"], .btn[href^="#"]');
+      navLinks.forEach(function (link) {
+        link.addEventListener('click', function (e) {
+          var href = link.getAttribute('href') || '';
+          if (!href || href === '#') return;
+          var id = href.slice(1);
+          var target = document.getElementById(id);
+          if (!target) return;
+          e.preventDefault();
+          target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+          history.replaceState(null, '', href);
+        });
+      });
 
       /* ---------------------------------------------------------
          REGISTER → React auth routes

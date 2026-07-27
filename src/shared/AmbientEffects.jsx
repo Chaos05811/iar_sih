@@ -1,17 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import './ambient.css';
+
+const MUTE_KEY = 'sihAudioMuted';
 
 /**
  * App-wide custom cursor + background music.
- * Mounted once so it persists across landing and auth routes.
+ * Stays mounted across all routes so the track never restarts/stops on navigation.
  */
 export default function AmbientEffects() {
   const ringRef = useRef(null);
   const audioRef = useRef(null);
-  const [muted, setMuted] = useState(false);
+  const { pathname } = useLocation();
+  const onDashboard =
+    pathname.startsWith('/menu') ||
+    pathname.startsWith('/home-nested') ||
+    pathname.startsWith('/competitive') ||
+    pathname.startsWith('/tracks');
+
+  const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true');
   const playingRef = useRef(false);
 
+  // Custom cursor only outside dashboard (dashboard has its own UI chrome)
   useEffect(() => {
+    if (onDashboard) {
+      document.body.classList.remove('cursor-ready', 'cursor-hover');
+      return undefined;
+    }
+
     const fine = window.matchMedia('(pointer:fine)').matches;
     if (!fine || !ringRef.current) return undefined;
 
@@ -68,16 +84,28 @@ export default function AmbientEffects() {
       document.removeEventListener('mousedown', onDown);
       document.body.classList.remove('cursor-ready', 'cursor-hover');
     };
-  }, []);
+  }, [onDashboard]);
 
+  // Keep / resume music
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return undefined;
 
+    audio.loop = true;
+
+    if (muted) {
+      audio.pause();
+      playingRef.current = false;
+      return undefined;
+    }
+
     const events = ['click', 'touchstart', 'scroll', 'mousemove', 'keydown'];
 
     const tryPlay = () => {
-      if (muted || playingRef.current) return;
+      if (muted || !audio.paused) {
+        playingRef.current = !audio.paused;
+        return;
+      }
       const promise = audio.play();
       if (promise && typeof promise.then === 'function') {
         promise
@@ -89,24 +117,30 @@ export default function AmbientEffects() {
       }
     };
 
+    tryPlay();
     events.forEach((evt) => window.addEventListener(evt, tryPlay, { passive: true }));
     return () => events.forEach((evt) => window.removeEventListener(evt, tryPlay));
-  }, [muted]);
+  }, [muted, pathname]);
 
   const toggleMute = (e) => {
     e.stopPropagation();
     const audio = audioRef.current;
     if (!audio) return;
 
-    if (audio.paused) {
-      audio.play().then(() => {
-        playingRef.current = true;
-        setMuted(false);
-      }).catch(() => {});
+    if (audio.paused || muted) {
+      audio
+        .play()
+        .then(() => {
+          playingRef.current = true;
+          setMuted(false);
+          localStorage.setItem(MUTE_KEY, 'false');
+        })
+        .catch(() => {});
     } else {
       audio.pause();
       playingRef.current = false;
       setMuted(true);
+      localStorage.setItem(MUTE_KEY, 'true');
     }
   };
 
@@ -116,9 +150,11 @@ export default function AmbientEffects() {
 
       <button
         type="button"
-        className="audio-toggle hoverable"
-        aria-label="Toggle Background Music"
+        className={`audio-toggle hoverable${onDashboard ? ' audio-toggle--dash' : ''}`}
+        aria-label={muted ? 'Unmute music' : 'Mute music'}
+        aria-pressed={!muted}
         onClick={toggleMute}
+        title={muted ? 'Music off' : 'Music on'}
       >
         {!muted ? (
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -135,13 +171,15 @@ export default function AmbientEffects() {
         )}
       </button>
 
-      <div className="cursor-ring" ref={ringRef} aria-hidden="true">
-        <span className="cr-tick top" />
-        <span className="cr-tick bottom" />
-        <span className="cr-tick left" />
-        <span className="cr-tick right" />
-        <span className="cr-circle" />
-      </div>
+      {!onDashboard && (
+        <div className="cursor-ring" ref={ringRef} aria-hidden="true">
+          <span className="cr-tick top" />
+          <span className="cr-tick bottom" />
+          <span className="cr-tick left" />
+          <span className="cr-tick right" />
+          <span className="cr-circle" />
+        </div>
+      )}
     </>
   );
 }

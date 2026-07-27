@@ -1,15 +1,5 @@
 /* Font faces already loaded once in index.html (Chakra Petch, Rajdhani, Inter). */
 *, *::before, *::after { box-sizing: border-box; }
-html, body, #root {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: transparent;
-}
-::-webkit-scrollbar { width: 0; height: 0; }
-* { scrollbar-width: none; -ms-overflow-style: none; }
 
 /* ---------------- Theme: matched 1:1 to competitive.css / operativemarket.css ---------------- */
 .mp-shell {
@@ -34,7 +24,9 @@ html, body, #root {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  scrollbar-width: none;
 }
+.mp-shell::-webkit-scrollbar { width: 0; height: 0; }
 
 /* ---------------- Background ---------------- */
 .mp-bg {
@@ -57,23 +49,23 @@ html, body, #root {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 26px;
-  padding: 28px clamp(20px, 4vw, 44px);
+  gap: 22px;
+  padding: 16px clamp(16px, 3.5vw, 36px);
   overflow-y: auto;
 }
 
 /* ---------------- Profile card ---------------- */
 .mp-profile-card {
-  flex: 0 0 260px;
+  flex: 0 0 auto;
   align-self: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 30px 20px 22px;
-  background: linear-gradient(160deg, var(--mp-panel), var(--mp-panel-2));
-  border: 1px solid var(--tier-color, var(--mp-line));
-  clip-path: polygon(0 16px, 16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+  gap: 8px;
+  padding: 4px 4px 2px;
+  background: transparent;
+  border: none;
+  clip-path: none;
 }
 
 .mp-avatar-wrap {
@@ -82,6 +74,7 @@ html, body, #root {
   height: 84px;
   margin-bottom: 2px;
 }
+
 .mp-avatar {
   width: 84px;
   height: 84px;
@@ -89,7 +82,7 @@ html, body, #root {
   align-items: center;
   justify-content: center;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--tier-color, var(--mp-line));
+  border: 1px solid var(--mp-line);
   clip-path: polygon(0 12px, 12px 0, 100% 0, 100% 100%, 0 100%);
   font-family: 'Rajdhani', sans-serif;
   font-weight: 700;
@@ -97,96 +90,10 @@ html, body, #root {
   letter-spacing: 0.03em;
   color: var(--mp-paper);
 }
-.mp-tier-badge {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: 26px;
-  height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--tier-color);
-  color: var(--mp-void);
-  border: 2px solid var(--mp-panel-2);
-  border-radius: 50%;
-}
-.mp-tier-badge svg {
-  width: 13px;
-  height: 13px;
-}
-
-.mp-name {
-  font-family: 'Rajdhani', sans-serif;
-  font-weight: 700;
-  font-size: 1.15rem;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  color: var(--mp-paper);
-  line-height: 1.2;
-  text-align: center;
-}
-.mp-tag {
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  color: var(--mp-mist);
-}
-
-.mp-tier-pill {
-  margin-top: 6px;
-  padding: 5px 14px;
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--tier-color);
-  background: color-mix(in srgb, var(--tier-color) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tier-color) 40%, transparent);
-}
-
-.mp-rep {
-  width: 100%;
-  margin-top: 12px;
-}
-.mp-rep-head {
-  display: flex;
-  justify-content: space-between;
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.62rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--mp-mist);
-  margin-bottom: 6px;
-}
-.mp-rep-track {
-  width: 100%;
-  height: 6px;
-  background: var(--mp-void-2);
-  border: 1px solid var(--mp-line-soft);
-}
-.mp-rep-fill {
-  height: 100%;
-  background: var(--tier-color);
-  box-shadow: 0 0 8px var(--tier-color);
-  transition: width 0.4s ease;
-}
-
-.mp-squad-status {
-  margin-top: 10px;
-  padding: 6px 12px;
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.62rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--mp-mist-dim);
-  border: 1px dashed var(--mp-line);
-}
 
 /* ---------------- Registration info panel ---------------- */
 .mp-info-panel {
-  flex: 0 1 460px;
+  flex: 0 1 560px;
   align-self: center;
   display: flex;
   flex-direction: column;
@@ -197,27 +104,27 @@ html, body, #root {
 .mp-field-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 20px 22px;
-  padding: 28px 26px;
+  gap: 24px 26px;
+  padding: 34px 32px;
 }
 .mp-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 .mp-field-label {
   display: flex;
   align-items: center;
   gap: 6px;
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--mp-mist-dim);
 }
 .mp-field-label svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   stroke: currentColor;
   color: var(--mp-cyan);
 }
@@ -225,12 +132,12 @@ html, body, #root {
 /* Registration values styled like the SignUp form's va-input fields */
 .mp-input {
   width: 100%;
-  padding: 12px 14px;
+  padding: 14px 16px;
   background: var(--mp-void-2);
   border: 1px solid var(--mp-line-soft);
   border-radius: 4px;
   font-family: 'Inter', sans-serif;
-  font-size: 0.85rem;
+  font-size: 0.92rem;
   color: var(--mp-paper);
   white-space: nowrap;
   overflow: hidden;
@@ -258,7 +165,7 @@ html, body, #root {
   align-self: center;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .mp-cta-btn {

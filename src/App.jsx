@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import LandingPage from './landing/LandingPage';
 import SignIn from './auth/SignIn';
 import SignUp from './auth/SignUp';
@@ -52,28 +52,17 @@ function SignUpRoute() {
   );
 }
 
-function AmbientGate() {
-  const { pathname } = useLocation();
-  const onDashboard =
-    pathname.startsWith('/menu') ||
-    pathname.startsWith('/home-nested') ||
-    pathname.startsWith('/competitive') ||
-    pathname.startsWith('/tracks');
-  if (onDashboard) return null;
-  return <AmbientEffects />;
-}
-
 export default function App() {
   return (
     <BrowserRouter>
-      <AmbientGate />
+      {/* Always mounted so music keeps playing across landing → auth → dashboard */}
+      <AmbientEffects />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/signin" element={<SignInRoute />} />
         <Route path="/signup" element={<SignUpRoute />} />
         <Route path="/agent-select" element={<AgentSelect />} />
         <Route path="/menu" element={<MainMenu />} />
-        {/* Standalone / nested routes kept for compatibility */}
         <Route path="/home-nested" element={<MainPage />} />
         <Route path="/competitive" element={<CompetitivePage />} />
         <Route path="/competitive-nested" element={<CompetitivePage isNested />} />

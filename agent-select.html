@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Choose Your Profile — SIH Sprint 2026</title>
+  <meta name="description" content="Choose your profile card for SIH Sprint 2026 — Campus Internal Hackathon.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* ========== RESET & TOKENS ========== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-void: #06090E;
+      --border-muted: rgba(255, 255, 255, 0.18);
+      --text-main: #ECE8E1;
+      --text-muted: rgba(236, 232, 225, 0.7);
+      --text-dim: rgba(236, 232, 225, 0.5);
+      --divider: rgba(255, 255, 255, 0.15);
+      --signal-red: #FF4655;
+      --signal-red-hover: #FF5A67;
+      --ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      --transition-bg: 450ms;
+      --transition-card: 350ms;
+      --transition-text: 300ms;
+      --transition-tile: 200ms;
+      --grid-gap: 8px;
+      --agent-color: #F0C24B;
+      --agent-color-rgb: 240,194,75;
+      --font-display: 'Rajdhani', 'Chakra Petch', sans-serif;
+      --font-body: 'Inter', 'Chakra Petch', sans-serif;
+      --font-hud: 'Chakra Petch', monospace;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ========== BRAND BACK BUTTON (TOP LEFT) ========== */
+    .brand-back {
+      position: fixed;
+      top: 22px;
+      left: 28px;
+      z-index: 100;
+      font-family: var(--font-hud);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #ECE8E1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      transition: color 200ms ease, transform 150ms ease;
+      user-select: none;
+    }
+    .brand-back:hover {
+      color: var(--signal-red);
+      transform: translateX(-3px);
+    }
+    .brand-slash {
+      color: var(--signal-red);
+      margin-right: 5px;
+    }
+    .brand-year {
+      color: var(--agent-color);
+      margin-left: 5px;
+      transition: color var(--transition-tile) ease;
+    }
+
+    /* ========== AUDIO TOGGLE BELOW 9x9 GRID ========== */
+    .audio-toggle-wrapper {
+      width: 100%;
+      max-width: 340px;
+      display: flex;
+      justify-content: flex-start;
+      align-items: center;
+      margin-top: 14px;
+    }
+
+    .audio-toggle {
+      width: 42px;
+      height: 42px;
+      background: rgba(10, 14, 20, 0.75);
+      border: 1.5px solid var(--border-muted);
+      border-radius: 4px;
+      color: #ECE8E1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: border-color 200ms ease, background 200ms ease, transform 150ms ease;
+    }
+    .audio-toggle:hover {
+      border-color: var(--agent-color);
+      background: rgba(15, 20, 28, 0.9);
+      transform: scale(1.05);
+    }
+
+    /* ========== FULL-BLEED UNBLURRED WALLPAPER (NO DARK CORNERS) ========== */
+    .bg-fullbleed {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .bg-fullbleed img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      opacity: 0;
+      filter: none; /* Pure high-resolution wallpaper */
+      transition: opacity var(--transition-bg) var(--ease);
+      will-change: opacity;
+    }
+
+    .bg-fullbleed img.active {
+      opacity: 1;
+    }
+
+    /* Minimal Scrim — subtle text legibility gradient only */
+    .bg-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(90deg, rgba(6, 9, 14, 0.45) 0%, transparent 40%, rgba(6, 9, 14, 0.2) 70%, rgba(6, 9, 14, 0.45) 100%);
+      pointer-events: none;
+    }
+
+    .bg-grid-texture {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 90px 90px;
+      pointer-events: none;
+    }
+
+    /* ========== PAGE CONTAINER ========== */
+    .page-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .main-layout {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    /* ========== LEFT ZONE — GRID (SHIFTED LEFT) ========== */
+    .left-zone {
+      width: 32%;
+      min-width: 280px;
+      max-width: 390px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 10px 10px 20px 24px;
+      position: relative;
+    }
+
+    .grid-header {
+      width: 100%;
+      max-width: 340px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .grid-header-label {
+      font-family: var(--font-hud);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .grid-header-label span {
+      color: var(--agent-color);
+      transition: color var(--transition-tile) var(--ease);
+    }
+
+    /* 3x3 GRID */
+    .agent-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: var(--grid-gap);
+      width: 100%;
+      max-width: 340px;
+      aspect-ratio: 1 / 1;
+    }
+
+    .agent-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 3px;
+      overflow: hidden;
+      cursor: pointer;
+      border: 1.5px solid var(--border-muted);
+      transition:
+        border-color var(--transition-tile) var(--ease),
+        transform var(--transition-tile) var(--ease),
+        box-shadow var(--transition-tile) var(--ease);
+      outline: none;
+      background: rgba(10, 14, 20, 0.65);
+    }
+
+    .agent-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+      transition: filter var(--transition-tile) var(--ease), transform 250ms var(--ease);
+      filter: brightness(0.7) saturate(0.85);
+    }
+
+    .agent-tile:hover img {
+      filter: brightness(0.95) saturate(1.05);
+      transform: scale(1.04);
+    }
+
+    .agent-tile:hover {
+      border-color: rgba(255, 255, 255, 0.45);
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.1);
+      transform: scale(1.02);
+    }
+
+    .agent-tile.selected {
+      border-color: var(--agent-color);
+      box-shadow:
+        0 0 0 1px var(--agent-color),
+        0 0 20px rgba(var(--agent-color-rgb), 0.35),
+        inset 0 0 14px rgba(var(--agent-color-rgb), 0.12);
+      transform: scale(1.03);
+      z-index: 2;
+    }
+
+    .agent-tile.selected img {
+      filter: brightness(1) saturate(1.1);
+    }
+
+    .agent-tile.selected::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 10px; height: 10px;
+      border-top: 2px solid var(--agent-color);
+      border-left: 2px solid var(--agent-color);
+      z-index: 3;
+      pointer-events: none;
+    }
+    .agent-tile.selected::after {
+      content: '';
+      position: absolute;
+      bottom: 0; right: 0;
+      width: 10px; height: 10px;
+      border-bottom: 2px solid var(--agent-color);
+      border-right: 2px solid var(--agent-color);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .tile-num {
+      position: absolute;
+      top: 3px; right: 5px;
+      font-family: var(--font-hud);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: rgba(255, 255, 255, 0.5);
+      z-index: 4;
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+    }
+
+    .agent-tile.selected .tile-num {
+      color: var(--agent-color);
+    }
+
+    /* ========== RIGHT ZONE — SHIFTED LEFT & DOWN ========== */
+    .right-zone {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      padding: 55px 80px 10px 20px;
+      overflow: hidden;
+    }
+
+    /* ---- Agent Description Block ---- */
+    .agent-info {
+      text-align: right;
+      max-width: 440px;
+      margin-bottom: 14px;
+    }
+
+    .info-role {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .info-role-icon {
+      width: 14px; height: 14px;
+      fill: none;
+      stroke: var(--text-muted);
+      stroke-width: 1.5;
+    }
+
+    .info-role-label {
+      font-family: var(--font-hud);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .info-agent-name {
+      font-family: var(--font-display);
+      font-size: clamp(34px, 4vw, 54px);
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      line-height: 1;
+      color: var(--agent-color);
+      text-shadow: 0 0 24px rgba(var(--agent-color-rgb), 0.35);
+      margin-bottom: 6px;
+      transition: color var(--transition-text) var(--ease), text-shadow var(--transition-text) var(--ease);
+    }
+
+    .info-divider {
+      width: 40px;
+      height: 2px;
+      background: var(--agent-color);
+      opacity: 0.5;
+      margin-left: auto;
+      margin-bottom: 8px;
+      transition: background var(--transition-text) var(--ease);
+    }
+
+    .info-desc {
+      font-family: var(--font-body);
+      font-size: 12px;
+      line-height: 1.6;
+      color: rgba(236, 232, 225, 0.8);
+      max-width: 380px;
+      text-align: right;
+      margin-left: auto;
+    }
+
+    .info-desc.fade-out {
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+    }
+    .info-desc.fade-in {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity var(--transition-text) var(--ease), transform var(--transition-text) var(--ease);
+    }
+
+    /* ---- ENLARGED RECTANGLE PLAYER CARD (LONGER, STRETCHED, AGENT COLOR BORDER) ---- */
+    .player-card-wrapper {
+      position: relative;
+      width: 255px; /* Longer rectangle width */
+      height: 525px; /* Longer rectangle height */
+      max-height: 63vh;
+      margin-left: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Top tech line bar */
+    .val-card-top-bar {
+      width: 100%;
+      height: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .val-card-top-line {
+      flex: 1;
+      height: 2px;
+      background: var(--agent-color);
+      box-shadow: 0 0 8px rgba(var(--agent-color-rgb), 0.6);
+      transition: background var(--transition-card) var(--ease);
+    }
+
+    .val-card-top-notch {
+      width: 14px;
+      height: 6px;
+      background: var(--agent-color);
+      clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+      transition: background var(--transition-card) var(--ease);
+    }
+
+    /* Outer Card Body with Custom Agent Border & Glow */
+    .val-card-body {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border: 2.5px solid var(--agent-color);
+      background: rgba(12, 17, 24, 0.9);
+      box-shadow:
+        0 16px 45px rgba(0,0,0,0.85),
+        0 0 38px rgba(var(--agent-color-rgb), 0.32),
+        inset 0 0 20px rgba(var(--agent-color-rgb), 0.12);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: border-color var(--transition-card) var(--ease), box-shadow var(--transition-card) var(--ease);
+      clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 100%, 0 88%);
+    }
+
+    /* Player Card Image Layer */
+    .val-card-img-container {
+      position: relative;
+      width: 100%;
+      height: 75%; /* Stretched portrait height */
+      overflow: hidden;
+    }
+
+    .val-card-img-container img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      opacity: 0;
+      transition: opacity var(--transition-card) var(--ease);
+      will-change: opacity;
+    }
+    .val-card-img-container img.active { opacity: 1; }
+
+    /* Yellow/Accent Name Banner */
+    .val-card-name-banner {
+      width: 100%;
+      padding: 9px 10px 8px;
+      background: var(--agent-color);
+      text-align: center;
+      z-index: 6;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.5);
+      transition: background var(--transition-card) var(--ease);
+    }
+
+    .val-card-name-banner span {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #0A0E14;
+      text-transform: uppercase;
+    }
+
+    /* Tagline below banner */
+    .val-card-tagline {
+      font-family: var(--font-body);
+      font-size: 10.5px;
+      color: rgba(236, 232, 225, 0.7);
+      text-align: center;
+      margin-top: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    /* Corner Accent Lines on card base */
+    .val-card-side-accents {
+      position: absolute;
+      bottom: 12px;
+      left: 14px; right: 14px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .val-card-accent-bar {
+      width: 26px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.85);
+      transform: rotate(-35deg);
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.5);
+    }
+    .val-card-accent-bar.right {
+      transform: rotate(35deg);
+    }
+
+    /* ========== BOTTOM BAR — RED LOCK IN BUTTON ========== */
+    .bottom-bar {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px 24px 24px;
+      z-index: 10;
+    }
+
+    .lockin-btn {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: #FFFFFF;
+      background: var(--signal-red);
+      border: none;
+      padding: 14px 64px 12px;
+      cursor: pointer;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+      transition: background 200ms var(--ease), transform 150ms var(--ease), box-shadow 200ms var(--ease);
+      box-shadow: 0 4px 24px rgba(255, 70, 85, 0.4);
+    }
+
+    .lockin-btn:hover {
+      background: var(--signal-red-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(255, 70, 85, 0.6);
+    }
+
+    .lockin-btn:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 14px rgba(255, 70, 85, 0.4);
+    }
+
+    /* ========== RESPONSIVE ========== */
+    @media (max-width: 900px) {
+      .main-layout { flex-direction: column; }
+      .left-zone {
+        width: 100%; max-width: none; min-width: unset;
+        height: auto; padding: 12px 16px;
+        align-items: center;
+      }
+      .agent-grid { max-width: 270px; }
+      .right-zone {
+        flex: 1; min-height: 45vh;
+        padding: 12px 20px 10px;
+        align-items: center;
+      }
+      .agent-info { text-align: center; max-width: none; }
+      .info-role { justify-content: center; }
+      .info-divider { margin: 0 auto 8px; }
+      .info-desc { text-align: center; margin: 0 auto; }
+      .player-card-wrapper { margin: 0 auto; width: 200px; height: 370px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ========== TOP-LEFT BRAND BACK BUTTON ========== -->
+<div class="brand-back" id="brandBack" title="Return to Landing Page">
+  <span class="brand-slash">//</span>SIH SPRINT<span class="brand-year" id="brandYear"> 2026</span>
+</div>
+
+<!-- ========== AUDIO PLAYER ========== -->
+<audio id="bgAudio" src="bgmusicvalo.m4a" loop preload="auto"></audio>
+
+<!-- ========== FULL-BLEED UNBLURRED WALLPAPER ========== -->
+<div class="bg-fullbleed" id="bgLayer"></div>
+<div class="bg-scrim"></div>
+<div class="bg-grid-texture"></div>
+
+<!-- ========== PAGE CONTAINER ========== -->
+<div class="page-container">
+
+  <div class="main-layout">
+    <!-- LEFT: 3x3 Grid (Moved Left) -->
+    <div class="left-zone">
+      <div class="grid-header">
+        <div class="grid-header-label">CHOOSE YOUR <span id="headerAccent">PROFILE</span></div>
+      </div>
+      <div class="agent-grid" id="agentGrid"></div>
+      
+      <!-- Audio Toggle Button Below Grid -->
+      <div class="audio-toggle-wrapper">
+        <button id="audioToggle" class="audio-toggle" aria-label="Toggle Background Music">
+          <svg id="icon-music-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+          <svg id="icon-music-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Top Info + Rectangle Player Card (Moved Left & Down) -->
+    <div class="right-zone">
+      <!-- Agent Info (Moved down & left) -->
+      <div class="agent-info">
+        <div class="info-role">
+          <svg class="info-role-icon" id="roleIcon" viewBox="0 0 24 24"></svg>
+          <span class="info-role-label" id="roleLabel">SENTINEL</span>
+        </div>
+        <div class="info-agent-name" id="infoName">CHAMBER</div>
+        <div class="info-divider" id="infoDivider"></div>
+        <div class="info-desc" id="infoDesc">
+          Well-dressed and well-armed, French weapons designer Chamber expels aggressors with deadly precision.
+        </div>
+      </div>
+
+      <!-- Bigger Rectangle Player Card (Custom Agent Borders, No READY, No 105 badge) -->
+      <div class="player-card-wrapper">
+        <div class="val-card-top-bar">
+          <div class="val-card-top-line"></div>
+          <div class="val-card-top-notch"></div>
+          <div class="val-card-top-line"></div>
+        </div>
+
+        <div class="val-card-body">
+          <div class="val-card-img-container" id="pcFrame"></div>
+          <div class="val-card-name-banner" id="pcNamePlate">
+            <span id="pcPlayerName">JETT</span>
+          </div>
+          <div class="val-card-tagline" id="pcSubtitle">SIH Sprint 2026</div>
+
+          <div class="val-card-side-accents">
+            <div class="val-card-accent-bar"></div>
+            <div class="val-card-accent-bar right"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM: Red Lock In Button -->
+  <div class="bottom-bar">
+    <button class="lockin-btn" id="lockinBtn">LOCK IN</button>
+  </div>
+
+</div>
+
+<script>
+/* ========== AGENT DATA ========== */
+const AGENTS = [
+  {
+    id: 1, name: "Chamber", role: "Sentinel",
+    color: "#F0C24B", colorRgb: "240,194,75",
+    description: "Well-dressed and well-armed, French weapons designer Chamber expels aggressors with deadly precision. He leverages his custom arsenal to hold the line and pick off enemies from afar, with a contingency built for every plan.",
+    card: "playercard/1.png",
+    bg: "playercardbackgrounds/1.chamber_wallpaper.jpg"
+  },
+  {
+    id: 2, name: "Clove", role: "Controller",
+    color: "#E97FD1", colorRgb: "233,127,209",
+    description: "Scottish troublemaker Clove makes mischief for enemies in both the heat of combat and the cold of death. The young immortal keeps foes guessing, even from beyond the grave, their return to the living only ever a moment away.",
+    card: "playercard/2.png",
+    bg: "playercardbackgrounds/2.clove_wallpaper.jpeg"
+  },
+  {
+    id: 3, name: "Gekko", role: "Initiator",
+    color: "#C4F542", colorRgb: "196,245,66",
+    description: "Gekko the Angeleno leads a tight-knit crew of calamitous creatures. His buddies bound forward, scattering enemies out of the way, with Gekko chasing them down to regroup and go again.",
+    card: "playercard/3.png",
+    bg: "playercardbackgrounds/3.gekko_wallpaper.jpg"
+  },
+  {
+    id: 4, name: "Iso", role: "Duelist",
+    color: "#C58CF2", colorRgb: "197,140,242",
+    description: "Chinese fixer for hire Iso falls into a flow state to dismantle the opposition. Reconfiguring ambient energy into bulletproof protection, he advances with focus towards his next duel to the death.",
+    card: "playercard/4.png",
+    bg: "playercardbackgrounds/4.iso_wallpaper.jpg"
+  },
+  {
+    id: 5, name: "Omen", role: "Controller",
+    color: "#5FD8E8", colorRgb: "95,216,232",
+    description: "A phantom of a memory, Omen hunts in the shadows. He renders enemies blind, teleports across the field, then lets paranoia take hold as his foe scrambles to uncover where he might strike next.",
+    card: "playercard/5.png",
+    bg: "playercardbackgrounds/5.omen_Wallpaper.png"
+  },
+  {
+    id: 6, name: "Phoenix", role: "Duelist",
+    color: "#F2A65A", colorRgb: "242,166,90",
+    description: "Hailing from the U.K., Phoenix's star power shines through in his fighting style, igniting the battlefield with flash and flare. Whether he's got backup or not, he's rushing in to fight on his own terms.",
+    card: "playercard/6.png",
+    bg: "playercardbackgrounds/6.phoenix_wallpaper.jpg"
+  },
+  {
+    id: 7, name: "Raze", role: "Duelist",
+    color: "#F5C36E", colorRgb: "245,195,110",
+    description: "Raze explodes out of Brazil with her big personality and bigger guns. With her blunt-force-trauma playstyle, she excels at flushing entrenched enemies and clearing tight spaces with a generous dose of boom.",
+    card: "playercard/7.png",
+    bg: "playercardbackgrounds/7.raze_wallpaper.jpg"
+  },
+  {
+    id: 8, name: "Reyna", role: "Duelist",
+    color: "#E066E0", colorRgb: "224,102,224",
+    description: "Forged in the heart of Mexico, Reyna dominates single combat, popping off with each kill she scores. Her capability is only limited by her raw skill, making her highly dependent on performance.",
+    card: "playercard/8.png",
+    bg: "playercardbackgrounds/8.reyna_wallpaper.png"
+  },
+  {
+    id: 9, name: "Sage", role: "Sentinel",
+    color: "#6FE8D6", colorRgb: "111,232,214",
+    description: "The bastion of China, Sage creates safety for herself and her team wherever she goes. Able to revive fallen friends and stave off aggressive pushes, she provides a calm center to a hellish fight.",
+    card: "playercard/9.png",
+    bg: "playercardbackgrounds/9.sage_Wallpaper.png"
+  }
+];
+
+const ROLE_ICONS = {
+  Sentinel: '<path d="M12 2L3 7v5c0 5.25 3.75 10.15 9 11.25C17.25 22.15 21 17.25 21 12V7L12 2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+  Controller: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="8" r="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+  Initiator: '<path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7l3-7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+  Duelist: '<path d="M14.5 2L6 14h4l-1 8 9-12h-4.5L14.5 2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
+};
+
+/* ========== STATE & PLAYER NAME ========== */
+let selectedAgentId = 3;
+
+function getPlayerName() {
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl = params.get('name');
+  if (fromUrl && fromUrl.trim()) return fromUrl.trim();
+  const fromStorage = localStorage.getItem('sihPlayerName');
+  if (fromStorage && fromStorage.trim()) return fromStorage.trim();
+  return 'JETT';
+}
+
+const playerName = getPlayerName();
+
+/* ========== DOM REFS ========== */
+const grid = document.getElementById('agentGrid');
+const bgLayer = document.getElementById('bgLayer');
+const pcFrame = document.getElementById('pcFrame');
+const pcNamePlate = document.getElementById('pcNamePlate');
+const pcPlayerName = document.getElementById('pcPlayerName');
+const roleIcon = document.getElementById('roleIcon');
+const roleLabel = document.getElementById('roleLabel');
+const infoName = document.getElementById('infoName');
+const infoDivider = document.getElementById('infoDivider');
+const infoDesc = document.getElementById('infoDesc');
+const headerAccent = document.getElementById('headerAccent');
+const lockinBtn = document.getElementById('lockinBtn');
+
+/* ========== INIT ========== */
+function init() {
+  pcPlayerName.textContent = playerName.toUpperCase();
+
+  // 3x3 Grid using playercard square thumbnails
+  AGENTS.forEach(agent => {
+    const tile = document.createElement('button');
+    tile.className = 'agent-tile' + (agent.id === selectedAgentId ? ' selected' : '');
+    tile.dataset.id = agent.id;
+    tile.setAttribute('aria-label', 'Select ' + agent.name);
+    tile.style.setProperty('--agent-color', agent.color);
+    tile.innerHTML =
+      '<img src="' + agent.card + '" alt="' + agent.name + '" loading="eager">' +
+      '<span class="tile-num">0' + agent.id + '</span>';
+    tile.addEventListener('click', function() { selectAgent(agent.id); });
+    grid.appendChild(tile);
+  });
+
+  // Background wallpapers (no blur, clear wallpaper)
+  AGENTS.forEach(agent => {
+    const img = document.createElement('img');
+    img.src = agent.bg;
+    img.alt = agent.name + ' background';
+    img.loading = 'eager';
+    img.dataset.id = agent.id;
+    if (agent.id === selectedAgentId) img.classList.add('active');
+    bgLayer.appendChild(img);
+  });
+
+  // Player cards
+  AGENTS.forEach(agent => {
+    const img = document.createElement('img');
+    img.src = agent.card;
+    img.alt = agent.name + ' card';
+    img.loading = 'eager';
+    img.dataset.id = agent.id;
+    if (agent.id === selectedAgentId) img.classList.add('active');
+    pcFrame.appendChild(img);
+  });
+
+  const defaultAgent = AGENTS.find(function(a) { return a.id === selectedAgentId; }) || AGENTS[2];
+  applyAgentStyle(defaultAgent);
+
+  // Audio initialization & sync with index.html
+  initAudioPlayer();
+
+  // Brand Back Button Listener (Top Left SIH SPRINT)
+  const brandBack = document.getElementById('brandBack');
+  if (brandBack) {
+    brandBack.addEventListener('click', function() {
+      const bgAudio = document.getElementById('bgAudio');
+      if (bgAudio) {
+        localStorage.setItem('sihAudioTime', bgAudio.currentTime || 0);
+        localStorage.setItem('sihAudioMuted', bgAudio.paused ? 'true' : 'false');
+      }
+      window.location.href = 'index.html';
+    });
+  }
+
+  // Red Lock In Button
+  lockinBtn.addEventListener('click', function() {
+    localStorage.setItem('sihSelectedAgent', selectedAgentId);
+    localStorage.setItem('sihPlayerName', playerName);
+    alert('LOCKED IN as ' + playerName.toUpperCase() + ' (Card #' + selectedAgentId + ')!\n\nProfile setup complete.');
+  });
+}
+
+/* ========== AUDIO PLAYER CONTROLS ========== */
+function initAudioPlayer() {
+  const bgAudio = document.getElementById('bgAudio');
+  const audioToggleBtn = document.getElementById('audioToggle');
+  const iconMusicOn = document.getElementById('icon-music-on');
+  const iconMusicOff = document.getElementById('icon-music-off');
+
+  if (!bgAudio || !audioToggleBtn) return;
+
+  const savedTime = parseFloat(localStorage.getItem('sihAudioTime') || '0');
+  const isMuted = localStorage.getItem('sihAudioMuted') === 'true';
+
+  if (savedTime && !isNaN(savedTime)) {
+    bgAudio.currentTime = savedTime;
+  }
+
+  if (!isMuted) {
+    const playPromise = bgAudio.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(function() {
+        const enableAudio = function() {
+          bgAudio.play();
+          window.removeEventListener('click', enableAudio);
+          window.removeEventListener('keydown', enableAudio);
+        };
+        window.addEventListener('click', enableAudio);
+        window.addEventListener('keydown', enableAudio);
+      });
+    }
+  } else {
+    bgAudio.pause();
+    iconMusicOn.style.display = 'none';
+    iconMusicOff.style.display = 'block';
+  }
+
+  audioToggleBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    if (bgAudio.paused) {
+      bgAudio.play();
+      localStorage.setItem('sihAudioMuted', 'false');
+      iconMusicOff.style.display = 'none';
+      iconMusicOn.style.display = 'block';
+    } else {
+      bgAudio.pause();
+      localStorage.setItem('sihAudioMuted', 'true');
+      iconMusicOn.style.display = 'none';
+      iconMusicOff.style.display = 'block';
+    }
+  });
+
+  setInterval(function() {
+    if (!bgAudio.paused) {
+      localStorage.setItem('sihAudioTime', bgAudio.currentTime);
+    }
+  }, 1000);
+}
+
+/* ========== SELECT AGENT ========== */
+function selectAgent(id) {
+  if (id === selectedAgentId) return;
+  selectedAgentId = id;
+  const agent = AGENTS.find(function(a) { return a.id === id; });
+  if (!agent) return;
+
+  document.querySelectorAll('.agent-tile').forEach(function(tile) {
+    tile.classList.toggle('selected', parseInt(tile.dataset.id) === id);
+  });
+
+  bgLayer.querySelectorAll('img').forEach(function(img) {
+    img.classList.toggle('active', parseInt(img.dataset.id) === id);
+  });
+
+  pcFrame.querySelectorAll('img').forEach(function(img) {
+    img.classList.toggle('active', parseInt(img.dataset.id) === id);
+  });
+
+  infoDesc.classList.remove('fade-in');
+  infoDesc.classList.add('fade-out');
+
+  setTimeout(function() {
+    applyAgentStyle(agent);
+    infoDesc.classList.remove('fade-out');
+    infoDesc.classList.add('fade-in');
+  }, 120);
+}
+
+/* ========== APPLY STYLES & DYNAMIC AGENT BORDERS ========== */
+function applyAgentStyle(agent) {
+  const root = document.documentElement;
+  root.style.setProperty('--agent-color', agent.color);
+  root.style.setProperty('--agent-color-rgb', agent.colorRgb);
+
+  pcPlayerName.textContent = playerName.toUpperCase();
+  pcNamePlate.style.background = agent.color;
+
+  roleIcon.innerHTML = ROLE_ICONS[agent.role] || '';
+  roleLabel.textContent = agent.role.toUpperCase();
+  infoName.textContent = agent.name.toUpperCase();
+  infoName.style.color = agent.color;
+  infoName.style.textShadow = '0 0 24px rgba(' + agent.colorRgb + ', 0.35)';
+  infoDivider.style.background = agent.color;
+  infoDesc.textContent = agent.description;
+
+  headerAccent.style.color = agent.color;
+  const brandYear = document.getElementById('brandYear');
+  if (brandYear) brandYear.style.color = agent.color;
+
+  // Custom agent border and glowing frame for player card
+  const cardBody = document.querySelector('.val-card-body');
+  if (cardBody) {
+    cardBody.style.borderColor = agent.color;
+    cardBody.style.boxShadow =
+      '0 16px 45px rgba(0,0,0,0.85), ' +
+      '0 0 38px rgba(' + agent.colorRgb + ', 0.32), ' +
+      'inset 0 0 20px rgba(' + agent.colorRgb + ', 0.12)';
+  }
+}
+
+/* ========== KEYBOARD NAV ========== */
+document.addEventListener('keydown', function(e) {
+  var idx = AGENTS.findIndex(function(a) { return a.id === selectedAgentId; });
+  var newIdx = idx;
+  switch(e.key) {
+    case 'ArrowRight': newIdx = Math.min(idx + 1, AGENTS.length - 1); break;
+    case 'ArrowLeft':  newIdx = Math.max(idx - 1, 0); break;
+    case 'ArrowDown':  newIdx = Math.min(idx + 3, AGENTS.length - 1); break;
+    case 'ArrowUp':    newIdx = Math.max(idx - 3, 0); break;
+    default: return;
+  }
+  if (newIdx !== idx) { e.preventDefault(); selectAgent(AGENTS[newIdx].id); }
+});
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,548 @@
+/* ========== RESET & TOKENS ========== */
+.agent-select *,
+.agent-select *::before,
+.agent-select *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.agent-select {
+  --bg-void: #06090E;
+  --border-muted: rgba(255, 255, 255, 0.18);
+  --text-main: #ECE8E1;
+  --text-muted: rgba(236, 232, 225, 0.7);
+  --text-dim: rgba(236, 232, 225, 0.5);
+  --divider: rgba(255, 255, 255, 0.15);
+  --signal-red: #FF4655;
+  --signal-red-hover: #FF5A67;
+  --ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --transition-bg: 450ms;
+  --transition-card: 350ms;
+  --transition-text: 300ms;
+  --transition-tile: 200ms;
+  --grid-gap: 8px;
+  --agent-color: #F0C24B;
+  --agent-color-rgb: 240,194,75;
+  --font-display: 'Rajdhani', 'Chakra Petch', sans-serif;
+  --font-body: 'Inter', 'Chakra Petch', sans-serif;
+  --font-hud: 'Chakra Petch', monospace;
+
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-void);
+  color: var(--text-main);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ========== BRAND BACK BUTTON (TOP LEFT) ========== */
+    .brand-back {
+      position: fixed;
+      top: 22px;
+      left: 28px;
+      z-index: 100;
+      font-family: var(--font-hud);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #ECE8E1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      transition: color 200ms ease, transform 150ms ease;
+      user-select: none;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+    .brand-back:hover {
+      color: var(--signal-red);
+      transform: translateX(-3px);
+    }
+    .brand-slash {
+      color: var(--signal-red);
+      margin-right: 5px;
+    }
+    .brand-year {
+      color: var(--agent-color);
+      margin-left: 5px;
+      transition: color var(--transition-tile) ease;
+    }
+
+    /* ========== FULL-BLEED UNBLURRED WALLPAPER (NO DARK CORNERS) ========== */
+    .bg-fullbleed {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .bg-fullbleed img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      opacity: 0;
+      filter: none; /* Pure high-resolution wallpaper */
+      transition: opacity var(--transition-bg) var(--ease);
+      will-change: opacity;
+    }
+
+    .bg-fullbleed img.active {
+      opacity: 1;
+    }
+
+    /* Minimal Scrim — subtle text legibility gradient only */
+    .bg-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(90deg, rgba(6, 9, 14, 0.45) 0%, transparent 40%, rgba(6, 9, 14, 0.2) 70%, rgba(6, 9, 14, 0.45) 100%);
+      pointer-events: none;
+    }
+
+    .bg-grid-texture {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 90px 90px;
+      pointer-events: none;
+    }
+
+    /* ========== PAGE CONTAINER ========== */
+    .page-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .main-layout {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    /* ========== LEFT ZONE — GRID (SHIFTED LEFT) ========== */
+    .left-zone {
+      width: 32%;
+      min-width: 280px;
+      max-width: 390px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 10px 10px 20px 24px;
+      position: relative;
+    }
+
+    .grid-header {
+      width: 100%;
+      max-width: 340px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .grid-header-label {
+      font-family: var(--font-hud);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .grid-header-label span {
+      color: var(--agent-color);
+      transition: color var(--transition-tile) var(--ease);
+    }
+
+    /* 3x3 GRID */
+    .agent-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: var(--grid-gap);
+      width: 100%;
+      max-width: 340px;
+      aspect-ratio: 1 / 1;
+    }
+
+    .agent-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 3px;
+      overflow: hidden;
+      cursor: pointer;
+      border: 1.5px solid var(--border-muted);
+      transition:
+        border-color var(--transition-tile) var(--ease),
+        transform var(--transition-tile) var(--ease),
+        box-shadow var(--transition-tile) var(--ease);
+      outline: none;
+      background: rgba(10, 14, 20, 0.65);
+    }
+
+    .agent-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+      transition: filter var(--transition-tile) var(--ease), transform 250ms var(--ease);
+      filter: brightness(0.7) saturate(0.85);
+    }
+
+    .agent-tile:hover img {
+      filter: brightness(0.95) saturate(1.05);
+      transform: scale(1.04);
+    }
+
+    .agent-tile:hover {
+      border-color: rgba(255, 255, 255, 0.45);
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.1);
+      transform: scale(1.02);
+    }
+
+    .agent-tile.selected {
+      border-color: var(--agent-color);
+      box-shadow:
+        0 0 0 1px var(--agent-color),
+        0 0 20px rgba(var(--agent-color-rgb), 0.35),
+        inset 0 0 14px rgba(var(--agent-color-rgb), 0.12);
+      transform: scale(1.03);
+      z-index: 2;
+    }
+
+    .agent-tile.selected img {
+      filter: brightness(1) saturate(1.1);
+    }
+
+    .agent-tile.selected::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 10px; height: 10px;
+      border-top: 2px solid var(--agent-color);
+      border-left: 2px solid var(--agent-color);
+      z-index: 3;
+      pointer-events: none;
+    }
+    .agent-tile.selected::after {
+      content: '';
+      position: absolute;
+      bottom: 0; right: 0;
+      width: 10px; height: 10px;
+      border-bottom: 2px solid var(--agent-color);
+      border-right: 2px solid var(--agent-color);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .tile-num {
+      position: absolute;
+      top: 3px; right: 5px;
+      font-family: var(--font-hud);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: rgba(255, 255, 255, 0.5);
+      z-index: 4;
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+    }
+
+    .agent-tile.selected .tile-num {
+      color: var(--agent-color);
+    }
+
+    /* ========== RIGHT ZONE — SHIFTED LEFT & DOWN ========== */
+    .right-zone {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      padding: 55px 80px 10px 20px;
+      overflow: hidden;
+    }
+
+    /* ---- Agent Description Block ---- */
+    .agent-info {
+      text-align: right;
+      max-width: 440px;
+      margin-bottom: 14px;
+    }
+
+    .info-role {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .info-role-icon {
+      width: 14px; height: 14px;
+      fill: none;
+      stroke: var(--text-muted);
+      stroke-width: 1.5;
+    }
+
+    .info-role-label {
+      font-family: var(--font-hud);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .info-agent-name {
+      font-family: var(--font-display);
+      font-size: clamp(34px, 4vw, 54px);
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      line-height: 1;
+      color: var(--agent-color);
+      text-shadow: 0 0 24px rgba(var(--agent-color-rgb), 0.35);
+      margin-bottom: 6px;
+      transition: color var(--transition-text) var(--ease), text-shadow var(--transition-text) var(--ease);
+    }
+
+    .info-divider {
+      width: 40px;
+      height: 2px;
+      background: var(--agent-color);
+      opacity: 0.5;
+      margin-left: auto;
+      margin-bottom: 8px;
+      transition: background var(--transition-text) var(--ease);
+    }
+
+    .info-desc {
+      font-family: var(--font-body);
+      font-size: 12px;
+      line-height: 1.6;
+      color: rgba(236, 232, 225, 0.8);
+      max-width: 380px;
+      text-align: right;
+      margin-left: auto;
+    }
+
+    .info-desc.fade-out {
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+    }
+    .info-desc.fade-in {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity var(--transition-text) var(--ease), transform var(--transition-text) var(--ease);
+    }
+
+    /* ---- ENLARGED RECTANGLE PLAYER CARD (LONGER, STRETCHED, AGENT COLOR BORDER) ---- */
+    .player-card-wrapper {
+      position: relative;
+      width: 255px; /* Longer rectangle width */
+      height: 525px; /* Longer rectangle height */
+      max-height: 63vh;
+      margin-left: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Top tech line bar */
+    .val-card-top-bar {
+      width: 100%;
+      height: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .val-card-top-line {
+      flex: 1;
+      height: 2px;
+      background: var(--agent-color);
+      box-shadow: 0 0 8px rgba(var(--agent-color-rgb), 0.6);
+      transition: background var(--transition-card) var(--ease);
+    }
+
+    .val-card-top-notch {
+      width: 14px;
+      height: 6px;
+      background: var(--agent-color);
+      clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+      transition: background var(--transition-card) var(--ease);
+    }
+
+    /* Outer Card Body with Custom Agent Border & Glow */
+    .val-card-body {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border: 2.5px solid var(--agent-color);
+      background: rgba(12, 17, 24, 0.9);
+      box-shadow:
+        0 16px 45px rgba(0,0,0,0.85),
+        0 0 38px rgba(var(--agent-color-rgb), 0.32),
+        inset 0 0 20px rgba(var(--agent-color-rgb), 0.12);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: border-color var(--transition-card) var(--ease), box-shadow var(--transition-card) var(--ease);
+      clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 100%, 0 88%);
+    }
+
+    /* Player Card Image Layer */
+    .val-card-img-container {
+      position: relative;
+      width: 100%;
+      height: 75%; /* Stretched portrait height */
+      overflow: hidden;
+    }
+
+    .val-card-img-container img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      opacity: 0;
+      transition: opacity var(--transition-card) var(--ease);
+      will-change: opacity;
+    }
+    .val-card-img-container img.active { opacity: 1; }
+
+    /* Yellow/Accent Name Banner */
+    .val-card-name-banner {
+      width: 100%;
+      padding: 9px 10px 8px;
+      background: var(--agent-color);
+      text-align: center;
+      z-index: 6;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.5);
+      transition: background var(--transition-card) var(--ease);
+    }
+
+    .val-card-name-banner span {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #0A0E14;
+      text-transform: uppercase;
+    }
+
+    /* Tagline below banner */
+    .val-card-tagline {
+      font-family: var(--font-body);
+      font-size: 10.5px;
+      color: rgba(236, 232, 225, 0.7);
+      text-align: center;
+      margin-top: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    /* Corner Accent Lines on card base */
+    .val-card-side-accents {
+      position: absolute;
+      bottom: 12px;
+      left: 14px; right: 14px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .val-card-accent-bar {
+      width: 26px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.85);
+      transform: rotate(-35deg);
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.5);
+    }
+    .val-card-accent-bar.right {
+      transform: rotate(35deg);
+    }
+
+    /* ========== BOTTOM BAR — RED LOCK IN BUTTON ========== */
+    .bottom-bar {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px 24px 24px;
+      z-index: 10;
+    }
+
+    .lockin-btn {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: #FFFFFF;
+      background: var(--signal-red);
+      border: none;
+      padding: 14px 64px 12px;
+      cursor: pointer;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+      transition: background 200ms var(--ease), transform 150ms var(--ease), box-shadow 200ms var(--ease);
+      box-shadow: 0 4px 24px rgba(255, 70, 85, 0.4);
+    }
+
+    .lockin-btn:hover {
+      background: var(--signal-red-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(255, 70, 85, 0.6);
+    }
+
+    .lockin-btn:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 14px rgba(255, 70, 85, 0.4);
+    }
+
+    /* ========== RESPONSIVE ========== */
+    @media (max-width: 900px) {
+      .main-layout { flex-direction: column; }
+      .left-zone {
+        width: 100%; max-width: none; min-width: unset;
+        height: auto; padding: 12px 16px;
+        align-items: center;
+      }
+      .agent-grid { max-width: 270px; }
+      .right-zone {
+        flex: 1; min-height: 45vh;
+        padding: 12px 20px 10px;
+        align-items: center;
+      }
+      .agent-info { text-align: center; max-width: none; }
+      .info-role { justify-content: center; }
+      .info-divider { margin: 0 auto 8px; }
+      .info-desc { text-align: center; margin: 0 auto; }
+      .player-card-wrapper { margin: 0 auto; width: 200px; height: 370px; }
+    }

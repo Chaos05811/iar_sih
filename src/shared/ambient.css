@@ -1,0 +1,180 @@
+/* Shared cursor + audio toggle (landing + auth) */
+:root {
+  --signal: #FF3B54;
+  --cyan: #2FE0C9;
+  --ease: cubic-bezier(.22, .9, .32, 1);
+}
+
+@media (pointer: fine) {
+  body.cursor-ready,
+  body.cursor-ready * {
+    cursor: none !important;
+  }
+}
+
+.cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 9998;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  will-change: transform;
+  transition: width .18s var(--ease), height .18s var(--ease);
+}
+
+.cursor-ring .cr-tick {
+  position: absolute;
+  background: var(--cyan);
+  box-shadow: 0 0 4px rgba(47, 224, 201, 0.6);
+  transition: background .15s var(--ease), opacity .15s var(--ease), transform .28s var(--ease);
+}
+
+.cursor-ring .cr-tick.top {
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 8px;
+  transform: translateX(-50%);
+}
+
+.cursor-ring .cr-tick.bottom {
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  height: 8px;
+  transform: translateX(-50%);
+}
+
+.cursor-ring .cr-tick.left {
+  left: 0;
+  top: 50%;
+  height: 2px;
+  width: 8px;
+  transform: translateY(-50%);
+}
+
+.cursor-ring .cr-tick.right {
+  right: 0;
+  top: 50%;
+  height: 2px;
+  width: 8px;
+  transform: translateY(-50%);
+}
+
+.cursor-ring .cr-circle {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--signal);
+  opacity: 0;
+  transform: scale(.3);
+}
+
+.cursor-ring .cr-circle::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 59, 84, 0.45);
+}
+
+body.cursor-hover .cursor-ring {
+  width: 40px;
+  height: 40px;
+  animation: scopeSnap .32s var(--ease);
+}
+
+body.cursor-hover .cursor-ring .cr-tick {
+  background: var(--signal);
+  box-shadow: 0 0 6px rgba(255, 59, 84, 0.7);
+}
+
+body.cursor-hover .cursor-ring .cr-tick.top {
+  transform: translateX(-50%) translateY(-3px);
+}
+
+body.cursor-hover .cursor-ring .cr-tick.bottom {
+  transform: translateX(-50%) translateY(3px);
+}
+
+body.cursor-hover .cursor-ring .cr-tick.left {
+  transform: translateY(-50%) translateX(-3px);
+}
+
+body.cursor-hover .cursor-ring .cr-tick.right {
+  transform: translateY(-50%) translateX(3px);
+}
+
+body.cursor-hover .cursor-ring .cr-circle {
+  animation: scopeIris .32s var(--ease) forwards;
+  box-shadow: 0 0 16px rgba(255, 59, 84, 0.55), inset 0 0 10px rgba(255, 59, 84, 0.25);
+}
+
+@keyframes scopeSnap {
+  0% { width: 16px; height: 16px; }
+  55% { width: 46px; height: 46px; }
+  100% { width: 40px; height: 40px; }
+}
+
+@keyframes scopeIris {
+  0% { opacity: 0; transform: scale(.25) rotate(-35deg); }
+  60% { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+.cursor-pulse {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9997;
+  pointer-events: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--signal);
+  transform: translate(-50%, -50%);
+  animation: pulseOut .5s var(--ease) forwards;
+}
+
+@keyframes pulseOut {
+  from { width: 10px; height: 10px; opacity: .9; }
+  to { width: 46px; height: 46px; opacity: 0; }
+}
+
+.audio-toggle {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 30, 41, 0.8);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9990;
+  backdrop-filter: blur(4px);
+  transition: all 0.3s ease;
+  outline: none;
+}
+
+.audio-toggle:hover {
+  background: rgba(15, 42, 56, 1);
+  border-color: #ff4655;
+  color: #ff4655;
+  transform: scale(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-ring {
+    transition: none !important;
+  }
+
+  body.cursor-hover .cursor-ring {
+    animation: none !important;
+  }
+}

@@ -1,16 +1,20 @@
 import type { NextFunction, Request, Response } from "express";
-import { ERROR_CODES } from "../config/constants.js";
+import { ERROR_CODES, IAR_EMAIL_ERROR } from "../config/constants.js";
 import { env } from "../config/env.js";
 import { getFirebaseAdmin } from "../config/firebase.js";
 import { HttpError } from "../utils/httpError.js";
 import { sendError } from "../utils/apiResponse.js";
-import { normalizeEmail, usersCollection } from "../utils/firestoreRefs.js";
+import { isAllowedIarEmail, normalizeEmail, usersCollection } from "../utils/firestoreRefs.js";
 import { userFromSnap } from "../utils/firestoreLoaders.js";
 
 export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
   try {
     if (env.AUTH_BYPASS_ENABLED) {
       const email = normalizeEmail(req.header("x-dev-email") ?? env.DEV_USER_EMAIL);
+      if (!isAllowedIarEmail(email)) {
+        throw new HttpError(403, ERROR_CODES.FORBIDDEN, IAR_EMAIL_ERROR);
+      }
+
       req.auth = {
         firebaseUid: req.header("x-dev-user") ?? req.header("x-dev-firebase-uid") ?? env.DEV_USER_FIREBASE_UID,
         email
@@ -26,9 +30,14 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
         throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Firebase token is missing an email.");
       }
 
+      const email = normalizeEmail(decoded.email);
+      if (!isAllowedIarEmail(email)) {
+        throw new HttpError(403, ERROR_CODES.FORBIDDEN, IAR_EMAIL_ERROR);
+      }
+
       req.auth = {
         firebaseUid: decoded.uid,
-        email: normalizeEmail(decoded.email)
+        email
       };
     }
 

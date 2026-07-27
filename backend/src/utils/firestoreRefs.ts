@@ -1,4 +1,5 @@
 import { firestore } from "../config/firestore.js";
+import { ALLOWED_EMAIL_DOMAIN } from "../config/constants.js";
 
 export const usersCollection = firestore.collection("users");
 export const teamsCollection = firestore.collection("teams");
@@ -14,6 +15,10 @@ export function normalizeEmail(email: string) {
     throw new Error("Invalid email document id.");
   }
   return normalized;
+}
+
+export function isAllowedIarEmail(email: string) {
+  return normalizeEmail(email).endsWith(ALLOWED_EMAIL_DOMAIN);
 }
 
 export function normalizeTeamCode(teamCode: string) {

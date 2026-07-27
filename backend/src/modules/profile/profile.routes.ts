@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { FieldValue } from "firebase-admin/firestore";
+import { ERROR_CODES } from "../../config/constants.js";
 import { authMiddleware, requireUser } from "../../middlewares/auth.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { sendData } from "../../utils/apiResponse.js";
 import { normalizeEmail, usersCollection } from "../../utils/firestoreRefs.js";
 import { userFromSnap } from "../../utils/firestoreLoaders.js";
+import { HttpError } from "../../utils/httpError.js";
 import { publicUser } from "../../utils/serializers.js";
 import { profileSchema } from "./profile.validation.js";
 
@@ -17,6 +19,10 @@ profileRouter.get("/me", authMiddleware, requireUser, (req, res) => {
 profileRouter.post("/profile", authMiddleware, validate({ body: profileSchema }), async (req, res, next) => {
   try {
     const email = normalizeEmail(req.body.email);
+    if (email !== req.auth!.email) {
+      throw new HttpError(403, ERROR_CODES.FORBIDDEN, "Profile email must match the authenticated user.");
+    }
+
     const existingSnap = await usersCollection.doc(email).get();
     const existing = userFromSnap(existingSnap);
     const now = FieldValue.serverTimestamp();

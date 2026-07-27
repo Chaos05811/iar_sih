@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import type { ZodSchema } from "zod";
+import { ZodError, type ZodSchema } from "zod";
 import { ERROR_CODES } from "../config/constants.js";
 import { HttpError } from "../utils/httpError.js";
 
@@ -17,7 +17,9 @@ export function validate(schemas: Schemas) {
       if (schemas.params) req.params = schemas.params.parse(req.params);
       next();
     } catch (error) {
-      next(new HttpError(400, ERROR_CODES.BAD_REQUEST, "Invalid request payload."));
+      const message =
+        error instanceof ZodError ? error.issues[0]?.message ?? "Invalid request payload." : "Invalid request payload.";
+      next(new HttpError(400, ERROR_CODES.BAD_REQUEST, message));
     }
   };
 }

@@ -1,4 +1,6 @@
 export const TEAM_MAX_SIZE = 6;
+export const ALLOWED_EMAIL_DOMAIN = "@iar.ac.in";
+export const IAR_EMAIL_ERROR = "Only Institute of Advanced Research (@iar.ac.in) email addresses are allowed.";
 
 export const ROLES = ["LEADER", "MEMBER", "INDIVIDUAL", "ADMIN"] as const;
 export const TEAM_STATUSES = ["APPROVED", "REJECTED"] as const;

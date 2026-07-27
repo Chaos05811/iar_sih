@@ -669,39 +669,23 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
-      font-family: var(--f-display);
+      font-family: 'Bebas Neue', var(--f-display), sans-serif;
+      font-size: 22px;
+      letter-spacing: 2px;
+      color: var(--paper);
+      text-transform: uppercase;
+      line-height: 1;
+      text-decoration: none;
     }
 
     .brand-mark {
-      width: 34px;
-      height: 34px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--signal);
-      color: var(--void);
+      color: var(--signal);
+      margin-right: 6px;
       font-weight: 700;
-      font-size: .95rem;
-      clip-path: polygon(0 15%, 15% 0, 100% 0, 100% 85%, 85% 100%, 0 100%);
     }
 
-    .brand-text {
-      font-weight: 700;
-      font-size: 1.05rem;
-      letter-spacing: .03em;
-      text-transform: uppercase;
-      line-height: 1;
-    }
-
-    .brand-text small {
-      display: block;
-      font-family: var(--f-hud);
-      font-weight: 500;
-      font-size: .6rem;
-      letter-spacing: .2em;
-      color: var(--mist);
-      margin-top: 3px;
+    .brand-year {
+      color: var(--signal);
     }
 
     /* ---- Centered pill nav — Valorant client-bar style ---- */
@@ -1169,8 +1153,12 @@
       width: 9px;
       height: 9px;
       border-radius: 50%;
+      left: 50%;
+      top: 50%;
       transform: translate(-50%, -50%);
       will-change: left, top;
+      visibility: hidden;
+      pointer-events: none;
     }
 
     .map-dot.blue {

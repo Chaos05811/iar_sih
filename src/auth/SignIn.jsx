@@ -27,13 +27,13 @@ export default function SignIn({ onSubmit, onSwitchToSignUp }) {
   return (
     <AuthLayout
       eyebrow="ACCESS // 01"
-      title="AGENT LOGIN"
+      title="PLAYER LOGIN"
       subtitle="Enter your credentials to rejoin the sprint."
       footer={
         <>
-          NEW RECRUIT?{' '}
+          NEW TO THE SPRINT?{' '}
           <button type="button" className="va-link" onClick={onSwitchToSignUp}>
-            ENLIST NOW
+            CREATE PROFILE
           </button>
         </>
       }
@@ -47,7 +47,7 @@ export default function SignIn({ onSubmit, onSwitchToSignUp }) {
             name="identifier"
             value={form.identifier}
             onChange={handleChange}
-            placeholder="agent@sih-sprint.in"
+            placeholder="you@college.edu"
             autoComplete="username"
           />
         </label>

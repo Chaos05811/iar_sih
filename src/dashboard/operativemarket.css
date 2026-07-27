@@ -1,0 +1,475 @@
+/* Font faces already loaded once in index.html (Chakra Petch, Rajdhani, Inter). */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+::-webkit-scrollbar { width: 0; height: 0; }
+* { scrollbar-width: none; -ms-overflow-style: none; }
+
+/* ---------------- Theme: matched 1:1 to competitive.css ---------------- */
+.om-shell {
+  --om-red: #ff3b54;
+  --om-cyan: #2fe0c9;
+  --om-void: #0a141c;
+  --om-void-2: #0d1d29;
+  --om-panel: #142633;
+  --om-panel-2: #1a3040;
+  --om-line: #2a4656;
+  --om-line-soft: #16262f;
+  --om-paper: #edeff3;
+  --om-mist: #8798a6;
+  --om-mist-dim: #56707f;
+
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background: transparent;
+  color: var(--om-paper);
+  font-family: 'Inter', sans-serif;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------- Background: same navy/cyan/red field as Competitive ---------------- */
+.om-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: transparent;
+}
+.om-bg-grid {
+  display: none;
+}
+.om-scan {
+  display: none;
+}
+
+/* ---------------- Top bar (Back + countdown removed — title only) ---------------- */
+.om-topbar {
+  position: relative;
+  z-index: 5;
+  height: 68px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 clamp(20px, 4vw, 44px);
+  background: rgba(10, 13, 18, 0.72);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--om-line-soft);
+}
+
+.om-title-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.om-title-block .eyebrow {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--om-mist-dim);
+  margin-bottom: 4px;
+}
+.om-title-block h1 {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--om-paper);
+  position: relative;
+  padding-bottom: 6px;
+}
+.om-title-block h1::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 46px;
+  height: 2px;
+  background: var(--om-red);
+}
+
+/* ---------------- Toolbar ---------------- */
+.om-toolbar {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 18px clamp(20px, 4vw, 44px) 0;
+}
+
+.om-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(10, 16, 22, 0.4);
+  border: 1px solid var(--om-line-soft);
+  padding: 10px 16px;
+  clip-path: polygon(0 12px, 12px 0, 100% 0, 100% 100%, 0 100%);
+}
+.om-search svg {
+  width: 15px;
+  height: 15px;
+  stroke: var(--om-mist);
+  flex-shrink: 0;
+}
+.om-search input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--om-paper);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.85rem;
+}
+.om-search input::placeholder {
+  color: var(--om-mist-dim);
+}
+
+/* ---------------- Filter (was Shuffle) ---------------- */
+.om-filter-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.om-filter-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: var(--om-red);
+  color: #0a0d12;
+  border: none;
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+  transition: filter 0.2s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.om-filter-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+}
+.om-filter-btn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+.om-filter-btn.is-active {
+  background: var(--om-cyan);
+}
+.om-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 50%;
+  background: rgba(10, 13, 18, 0.55);
+  font-size: 0.6rem;
+}
+
+.om-filter-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 20;
+  width: 240px;
+  background: var(--om-void-2);
+  border: 1px solid var(--om-line-soft);
+  clip-path: polygon(0 12px, 12px 0, 100% 0, 100% 100%, 0 100%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.om-filter-panel-head {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--om-line-soft);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.64rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--om-mist-dim);
+}
+.om-filter-options {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  gap: 4px;
+}
+.om-filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--om-mist);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.om-filter-option:hover {
+  color: var(--om-paper);
+  background: rgba(255, 255, 255, 0.03);
+}
+.om-filter-option.is-selected {
+  color: var(--om-cyan);
+  border-color: rgba(47, 224, 201, 0.4);
+  background: rgba(47, 224, 201, 0.08);
+}
+.om-filter-option .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--om-line);
+  flex-shrink: 0;
+}
+.om-filter-option.is-selected .dot {
+  background: var(--om-cyan);
+  border-color: var(--om-cyan);
+  box-shadow: 0 0 6px var(--om-cyan);
+}
+.om-filter-clear {
+  width: 100%;
+  padding: 9px 12px;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--om-line-soft);
+  color: var(--om-mist-dim);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.om-filter-clear:hover {
+  color: var(--om-red);
+}
+
+/* ---------------- Card grid ---------------- */
+.om-grid {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 22px;
+  padding: 24px clamp(20px, 4vw, 44px) 44px;
+  align-content: start;
+}
+
+/* Card face matches Competitive's cq-slot-filled: flat panel, hairline border, clipped corners */
+.om-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 34px 16px 18px;
+  background: linear-gradient(160deg, var(--om-panel), var(--om-panel-2));
+  border: 1px solid var(--om-line);
+  clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.om-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--tier-color, var(--om-cyan));
+}
+
+.om-card-tier {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 5px 16px 5px 10px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--om-void);
+  background: var(--tier-color);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+.om-add-btn {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 14px;
+  background: var(--om-red);
+  color: #0a0d12;
+  border: none;
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 700;
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+  transition: filter 0.2s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.om-add-btn svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+}
+.om-add-btn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+.om-add-btn.is-sent {
+  background: rgba(47, 224, 201, 0.12);
+  color: var(--om-cyan);
+  border: 1px solid rgba(47, 224, 201, 0.4);
+  cursor: default;
+}
+.om-add-btn.is-sent:hover {
+  transform: none;
+  filter: none;
+}
+
+/* Avatar: flat clipped tile like cq-avatar, no glow ring */
+.om-avatar-wrap {
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+}
+.om-avatar {
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--tier-color, var(--om-line));
+  clip-path: polygon(0 10px, 10px 0, 100% 0, 100% 100%, 0 100%);
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: 0.03em;
+  color: var(--om-paper);
+}
+
+.om-card-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.om-card-info .name {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--om-paper);
+  line-height: 1.2;
+}
+.om-card-info .subtitle {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  color: var(--om-mist);
+}
+.om-card-info .role {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tier-color, var(--om-cyan));
+  margin-top: 4px;
+  padding: 4px 10px;
+  background: color-mix(in srgb, var(--tier-color, var(--om-cyan)) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tier-color, var(--om-cyan)) 32%, transparent);
+}
+
+.om-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--om-mist-dim);
+}
+.status-dot.is-open {
+  background: var(--om-cyan);
+  box-shadow: 0 0 6px var(--om-cyan);
+}
+.status-text {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--om-mist);
+}
+
+.om-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 60px 20px;
+  font-family: 'Chakra Petch', sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--om-mist-dim);
+}
+
+/* ---------------- Responsive ---------------- */
+@media (max-width: 900px) {
+  .om-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .om-toolbar {
+    flex-wrap: wrap;
+  }
+  .om-filter-btn span:not(.om-filter-count) {
+    display: none;
+  }
+  .om-filter-panel {
+    right: 0;
+    left: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-scan {
+    animation: none;
+  }
+}

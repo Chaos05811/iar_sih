@@ -67,9 +67,7 @@ export default function AgentSelect() {
   const lockIn = () => {
     localStorage.setItem('sihSelectedAgent', String(selectedId));
     localStorage.setItem('sihPlayerName', playerName);
-    alert(
-      `LOCKED IN as ${playerName.toUpperCase()} (Card #${selectedId})!\n\nProfile setup complete.`
-    );
+    navigate('/menu');
   };
 
   return (

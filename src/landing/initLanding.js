@@ -89,9 +89,13 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
          --------------------------------------------------------- */
       var mapStage = document.getElementById('heroMapStage');
       var mapImg = mapStage ? mapStage.querySelector('img') : null;
+      var mapIntervalId = null;
+      var mapStarted = false;
 
       function startMapUnits() {
-        if (!mapStage || !mapImg) return;
+        if (!mapStage || !mapImg || mapStarted) return;
+        if (!mapImg.naturalWidth) return;
+        mapStarted = true;
 
         var dotEls = [
           document.getElementById('dot-b1'),
@@ -110,11 +114,11 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
           var canvas = document.createElement('canvas');
           canvas.width = w;
           canvas.height = h;
-          var ctx = canvas.getContext('2d');
+          var ctx = canvas.getContext('2d', { willReadFrequently: true });
           ctx.drawImage(mapImg, 0, 0, w, h);
           pixels = ctx.getImageData(0, 0, w, h).data;
         } catch (e) {
-          pixels = null; // if pixel reads ever fail, fall back to "always walkable"
+          pixels = null;
         }
 
         function isWalkable(px, py) {
@@ -122,10 +126,10 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
           if (!pixels) return true;
           var idx = ((py | 0) * w + (px | 0)) * 4;
           var a = pixels[idx + 3];
-          if (a < 40) return false; // transparent = void
+          if (a < 40) return false;
           var r = pixels[idx], g = pixels[idx + 1], b = pixels[idx + 2];
           var brightness = Math.max(r, g, b);
-          return brightness > 18; // near-black = background, not map art
+          return brightness > 18;
         }
 
         function findWalkablePoint() {
@@ -137,11 +141,12 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
           return { x: w / 2, y: h / 2 };
         }
 
-        var SPEED = w * 0.0011; // small, slow movement, scaled to image size
+        var SPEED = w * 0.0011;
 
         var units = dotEls.map(function (el) {
           var start = findWalkablePoint();
           var dir = Math.random() * Math.PI * 2;
+          el.style.visibility = 'hidden';
           return {
             el: el,
             x: start.x,
@@ -174,8 +179,6 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
               u.x = nx;
               u.y = ny;
             } else {
-              // hit the edge of the map art — try a few random headings
-              // until one lands back on walkable ground
               var placed = false;
               for (var i = 0; i < 10; i++) {
                 var dir2 = Math.random() * Math.PI * 2;
@@ -193,7 +196,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
                 }
               }
               if (!placed) {
-                u.turnTimer = 0; // stay put, force a fresh heading next tick
+                u.turnTimer = 0;
               }
             }
 
@@ -201,17 +204,27 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
           });
         }
 
-        units.forEach(place); // set initial positions immediately, no flash at 0,0
+        // Place once before revealing — avoids the 0,0 corner flash
+        units.forEach(function (u) {
+          place(u);
+          u.el.style.visibility = 'visible';
+        });
 
         if (!reducedMotion) {
-          setInterval(stepUnits, 45);
+          mapIntervalId = setInterval(stepUnits, 45);
         }
       }
 
-      if (mapImg && mapImg.complete && mapImg.naturalWidth) {
+      function onMapLoad() {
         startMapUnits();
-      } else if (mapImg) {
-        mapImg.addEventListener('load', startMapUnits);
+      }
+
+      if (mapImg) {
+        if (mapImg.complete && mapImg.naturalWidth) {
+          startMapUnits();
+        } else {
+          mapImg.addEventListener('load', onMapLoad);
+        }
       }
 
       /* ---------------------------------------------------------
@@ -231,6 +244,13 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       if (footerRegisterBtn) footerRegisterBtn.addEventListener('click', goRegister);
 
   return function cleanup() {
-    // Listeners are bound to nodes that unmount with the route.
+    if (mapIntervalId) {
+      clearInterval(mapIntervalId);
+      mapIntervalId = null;
+    }
+    if (mapImg) {
+      mapImg.removeEventListener('load', onMapLoad);
+    }
+    mapStarted = false;
   };
 }

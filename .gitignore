@@ -8,6 +8,7 @@ backend/node_modules/
 dist/
 frontend/dist/
 admin_panel/dist/
+scripts/
 
 # Environment variables
 .env

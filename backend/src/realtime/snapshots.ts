@@ -1,4 +1,5 @@
 import { firestore } from "../config/firestore.js";
+import { ALLOWED_SEMS } from "../config/constants.js";
 import {
   notificationsCollection,
   teamRequestsCollection,
@@ -47,6 +48,21 @@ export type SquadPayload = {
 const CACHE_TTL_MS = 15_000;
 const squadCache = new Map<string, CachedSquad>();
 const teamCache = new Map<string, { at: number; team: TeamDoc; public: Record<string, unknown> }>();
+
+/** Socket hint stubs use sem:0 — never treat those as the real profile. */
+function resolveMeDoc(normalizedEmail: string, knownUser?: UserDoc | null): Promise<UserDoc | null> | UserDoc | null {
+  if (
+    knownUser &&
+    knownUser.email === normalizedEmail &&
+    (ALLOWED_SEMS as readonly number[]).includes(Number(knownUser.sem))
+  ) {
+    return knownUser;
+  }
+  return usersCollection
+    .doc(normalizedEmail)
+    .get()
+    .then((snap) => userFromSnap(snap));
+}
 
 function requestFromSnap(snapshot: FirebaseFirestore.DocumentSnapshot): TeamRequestDoc | null {
   if (!snapshot.exists) return null;
@@ -161,10 +177,7 @@ export async function buildBasicSquadSnapshot(
   knownUser?: UserDoc | null
 ): Promise<SquadPayload> {
   const normalized = String(email).trim().toLowerCase();
-  const meDoc =
-    knownUser && knownUser.email === normalized
-      ? knownUser
-      : userFromSnap(await usersCollection.doc(normalized).get());
+  const meDoc = await resolveMeDoc(normalized, knownUser);
 
   if (!meDoc) {
     return { me: null, team: null, pendingRequests: [], pendingJoin: null, partial: true };
@@ -263,10 +276,7 @@ export async function buildSquadSnapshot(
     return cached.payload;
   }
 
-  const meDoc =
-    knownUser && knownUser.email === normalized
-      ? knownUser
-      : userFromSnap(await usersCollection.doc(normalized).get());
+  const meDoc = await resolveMeDoc(normalized, knownUser);
 
   if (!meDoc) {
     const empty: SquadPayload = { me: null, team: null, pendingRequests: [], pendingJoin: null };

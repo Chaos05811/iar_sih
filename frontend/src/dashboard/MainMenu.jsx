@@ -8,7 +8,7 @@ import RankedPage from './RankedPage';
 import { AGENTS } from '../agent-select/agents';
 import { getPlayerId, loadMyTeam, saveMyTeam, seedMyTeamFromProfile } from './teamStore';
 import { api } from '../lib/api';
-import { cacheProfile, consumePreferredMenuTab, readCachedProfile } from '../lib/authSession';
+import { cacheProfile, consumePreferredMenuTab, normalizeSemester, readCachedProfile } from '../lib/authSession';
 import { subscribeNotifications, subscribeSquadLive } from '../lib/liveTeam';
 import videoSrc from './assets/DUELISTS __ Official Launch Cinematic Trailer - VALORANT_1080p.mp4';
 import homeVideoSrc from './assets/valocinematic2.mp4';
@@ -274,6 +274,7 @@ export default function MainMenu() {
     saveMyTeam(null);
     setTeamEpoch((n) => n + 1);
     setSquadIntent(null);
+    setActiveTab('home');
   }
 
   const activeIndex = NAV_ITEMS.findIndex((item) => item.id === activeTab);
@@ -455,7 +456,7 @@ export default function MainMenu() {
                   phone: profile?.phone || profile?.phone_no || '—',
                   gender: profile?.gender || '—',
                   department: profile?.branch || '—',
-                  semester: profile?.semester ? `${profile.semester}` : '—',
+                  semester: normalizeSemester(profile?.semester) || '—',
                 }}
                 onCreateSquad={() => openSquad('create')}
                 onJoinSquad={() => openSquad('join')}

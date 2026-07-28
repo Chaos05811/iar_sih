@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "seed": "tsx src/scripts/seed.ts",
     "firestore:seed": "tsx src/scripts/seed.ts",
+    "firestore:wipe": "tsx src/scripts/wipeFirestore.ts",
     "check:routes": "tsx src/scripts/check-routes.ts"
   },
   "dependencies": {

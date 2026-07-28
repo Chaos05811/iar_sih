@@ -7,6 +7,7 @@ import {
   announcementsCollection,
   notificationsCollection,
   teamCodesCollection,
+  teamNamesCollection,
   teamRequestsCollection,
   teamsCollection,
   usersCollection
@@ -139,6 +140,7 @@ async function main() {
     deleteCollection(teamRequestsCollection),
     deleteCollection(announcementsCollection),
     deleteCollection(teamCodesCollection),
+    deleteCollection(teamNamesCollection),
     deleteCollection(teamsCollection),
     deleteCollection(usersCollection),
     deleteCollection(agentLocksCollection)
@@ -231,6 +233,11 @@ async function main() {
 
     await teamsCollection.doc(teamId).set(team);
     await teamCodesCollection.doc(code).set({ teamId, createdAt: now });
+    await teamNamesCollection.doc(String(team.name).trim().toLowerCase()).set({
+      teamId,
+      name: team.name,
+      createdAt: now
+    });
     teams.push(team);
   }
 

@@ -27,6 +27,11 @@ import {
 import { getHydratedTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
 import { deriveTeamState, publicTeam, publicTeamLight } from "../../utils/serializers.js";
 import { reserveUniqueTeamCode } from "../../utils/teamCodes.js";
+import {
+  normalizeTeamNameKey,
+  releaseTeamName,
+  reserveUniqueTeamName
+} from "../../utils/teamNames.js";
 import { emailJoinDecision, emailJoinRequest } from "../../services/emailService.js";
 import {
   emitOpenworldUpdate,
@@ -231,11 +236,13 @@ teamsRouter.post("/teams", writeRateLimit, validate({ body: createTeamSchema }),
       }
 
       const now = FieldValue.serverTimestamp();
+      const teamName = String(req.body.name || "").trim();
       reservedCode = await reserveUniqueTeamCode(tx, teamId, now);
+      await reserveUniqueTeamName(tx, teamId, teamName, now);
       const teamPayload = {
         id: teamId,
         teamCode: reservedCode,
-        name: req.body.name,
+        name: teamName,
         leaderEmail: email,
         memberEmails: [email],
         memberCount: 1,
@@ -701,6 +708,7 @@ teamsRouter.delete(
 
         tx.delete(teamRef);
         tx.delete(codeRef);
+        releaseTeamName(tx, team.name);
 
         memberSnaps.forEach((memberSnap) => {
           const member = userFromSnap(memberSnap);
@@ -764,9 +772,17 @@ teamsRouter.patch(
           throw new HttpError(403, ERROR_CODES.FORBIDDEN, "Only the team leader can rename the team.");
         }
 
+        const now = FieldValue.serverTimestamp();
+        const oldKey = normalizeTeamNameKey(team.name);
+        const newKey = normalizeTeamNameKey(name);
+        if (oldKey !== newKey) {
+          await reserveUniqueTeamName(tx, teamId, name, now);
+          releaseTeamName(tx, team.name);
+        }
+
         tx.update(teamRef, {
           name,
-          updatedAt: FieldValue.serverTimestamp()
+          updatedAt: now
         });
         bag.team = { ...team, name };
       });

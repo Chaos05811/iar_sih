@@ -94,6 +94,10 @@ export async function authenticateSocket(socket: Socket): Promise<SocketAuthData
         if (live) {
           setCachedUser(live);
           socket.data.user = live;
+          // Re-push with real profile so clients don't keep stub sem:0
+          void import("./broadcast.js")
+            .then(({ pushSquadToUser }) => pushSquadToUser(email))
+            .catch(() => undefined);
         }
       })
       .catch(() => undefined);

@@ -234,6 +234,7 @@ export default function CompetitivePage({
     return my?.approvalState || approvalStateFromTeamState(my?.state) || 'idle';
   });
   const [leaving, setLeaving] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const pendingTimers = useRef({});
   const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
 
@@ -462,19 +463,30 @@ export default function CompetitivePage({
     if (result.team) setTeamSnapshot(result.team);
   }
 
-  async function handleLeaveTeam() {
+  function requestLeaveTeam() {
+    if (!isLeader || leaving) return;
+    setLeaveConfirmOpen(true);
+  }
+
+  async function confirmLeaveTeam() {
     if (!isLeader || leaving) return;
     const teamId = myTeam?.teamId || teamSnapshot?.id;
-    if (!teamId) return;
+    if (!teamId) {
+      setLeaveConfirmOpen(false);
+      return;
+    }
 
     setLeaving(true);
     setFormError('');
     const result = await leaveTeam(teamId);
     setLeaving(false);
     if (!result.ok) {
+      setLeaveConfirmOpen(false);
       setFormError(result.error || 'Could not leave team.');
       return;
     }
+
+    setLeaveConfirmOpen(false);
 
     const cached = readCachedProfile();
     if (cached) {
@@ -935,7 +947,7 @@ export default function CompetitivePage({
             <button
               type="button"
               className="cq-leave-btn"
-              onClick={handleLeaveTeam}
+              onClick={requestLeaveTeam}
               disabled={leaving}
               title="Leave team and disband squad"
               aria-label="Leave team"
@@ -970,6 +982,35 @@ export default function CompetitivePage({
             </button>
           )}
         </footer>
+      )}
+
+      {isLeader && leaveConfirmOpen && (
+        <div className="cq-queue-overlay" role="dialog" aria-modal="true" aria-labelledby="cq-leave-confirm-title">
+          <div className="cq-gate-panel">
+            <span className="cq-gate-eyebrow">// Warning</span>
+            <h2 id="cq-leave-confirm-title">Leave Team?</h2>
+            <p className="cq-gate-copy">
+              Leaving will permanently delete this team and its team code. Every member
+              (including you) will become a lone wolf again. This cannot be undone.
+            </p>
+            <button
+              type="button"
+              className="cq-gate-btn cq-gate-btn--ghost"
+              onClick={() => setLeaveConfirmOpen(false)}
+              disabled={leaving}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="cq-gate-btn cq-gate-btn--primary"
+              onClick={confirmLeaveTeam}
+              disabled={leaving}
+            >
+              {leaving ? 'Leaving…' : 'Confirm Leave'}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

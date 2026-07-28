@@ -4,6 +4,7 @@ import { ALLOWED_EMAIL_DOMAIN, EMAIL_WHITELIST } from "../config/constants.js";
 export const usersCollection = firestore.collection("users");
 export const teamsCollection = firestore.collection("teams");
 export const teamCodesCollection = firestore.collection("teamCodes");
+export const teamNamesCollection = firestore.collection("teamNames");
 export const teamRequestsCollection = firestore.collection("teamRequests");
 export const notificationsCollection = firestore.collection("notifications");
 export const announcementsCollection = firestore.collection("announcements");

@@ -4,9 +4,19 @@ const AGENT_KEY = 'sihSelectedAgent';
 const MENU_TAB_KEY = 'sihMenuTab';
 const MY_TEAM_KEY = 'sihMyTeam';
 
+/** Matches backend ALLOWED_SEMS — reject stub/placeholder 0. */
+const ALLOWED_SEMS = new Set([1, 3, 5, 7]);
+
+export function normalizeSemester(value) {
+  const n = typeof value === 'string' && value.trim() === '' ? NaN : Number(value);
+  if (!Number.isFinite(n) || !ALLOWED_SEMS.has(n)) return '';
+  return String(n);
+}
+
 function isPresent(value) {
   if (value === null || value === undefined) return false;
   if (typeof value === 'string' && value.trim() === '') return false;
+  if (value === 0 || value === '0') return false;
   return true;
 }
 
@@ -21,12 +31,16 @@ export function cacheProfile(user) {
   if (!user) return;
   const cached = readCachedProfile();
 
+  const incomingSemester =
+    normalizeSemester(user.sem ?? user.semester) ||
+    (isPresent(user.semester) ? normalizeSemester(user.semester) : '');
+
   const incoming = {
     fullName: user.name,
     name: user.name,
     email: user.email,
     branch: user.branch || user.dept || '',
-    semester: user.sem != null ? String(user.sem) : '',
+    semester: incomingSemester,
     gender: user.gender || '',
     phone: user.phone_no || user.phone || '',
     phone_no: user.phone_no || user.phone || '',
@@ -41,11 +55,13 @@ export function cacheProfile(user) {
         name: pickField(incoming, cached, 'name'),
         email: pickField(incoming, cached, 'email'),
         branch: pickField(incoming, cached, 'branch'),
-        semester: pickField(incoming, cached, 'semester'),
+        semester:
+          normalizeSemester(incoming.semester) ||
+          normalizeSemester(cached.semester) ||
+          '',
         gender: pickField(incoming, cached, 'gender'),
         phone: pickField(incoming, cached, 'phone'),
         phone_no: pickField(incoming, cached, 'phone_no'),
-        // role / teamId / agent: honor explicit server values (including null teamId)
         role: isPresent(incoming.role) ? incoming.role : cached.role ?? incoming.role,
         teamId: user.teamId !== undefined ? user.teamId : cached.teamId ?? user.teamId,
         agentCardId:

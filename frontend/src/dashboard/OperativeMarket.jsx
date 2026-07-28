@@ -14,6 +14,14 @@ const FILTERS = [
 /** Module cache — paint instantly on remount */
 let lastOpenworld = { solos: null, squads: null };
 
+const ALLOWED_SEMS = new Set([1, 3, 5, 7]);
+
+function formatSem(sem) {
+  const n = Number(sem);
+  if (!Number.isFinite(n) || !ALLOWED_SEMS.has(n)) return '';
+  return `Sem ${n}`;
+}
+
 function normalizeGender(gender) {
   const g = String(gender || '').trim().toLowerCase();
   if (g.startsWith('f')) return 'female';
@@ -36,7 +44,7 @@ function mapIndividual(user, index, selfEmail) {
   const email = String(user.email || user.id || '').toLowerCase();
   if (selfEmail && email === selfEmail) return null;
   const branch = user.branch || user.dept || 'IAR';
-  const sem = user.sem != null ? `Sem ${user.sem}` : '';
+  const sem = formatSem(user.sem);
   const art = agentArtFromId(user.agentCardId);
   return {
     id: email || `solo-${index}`,
@@ -58,7 +66,7 @@ function mapVacantTeam(team, index) {
 
   const leader = team.leader || {};
   const branch = leader.branch || leader.dept || 'IAR';
-  const sem = leader.sem != null ? `Sem ${leader.sem}` : '';
+  const sem = formatSem(leader.sem);
   const art = agentArtFromId(leader.agentCardId);
   const memberNames = (team.members || [])
     .map((member) => member.name || member.email)

@@ -15,6 +15,7 @@ import {
   notificationsCollection,
   problemStatementsCollection,
   teamCodesCollection,
+  teamNamesCollection,
   teamRequestsCollection,
   teamsCollection,
   usersCollection
@@ -33,6 +34,7 @@ import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../real
 import { invalidateSquadCache } from "../../realtime/snapshots.js";
 import { invalidateUsers } from "../../cache/authCache.js";
 import { invalidateAnnouncements, invalidateDirectoryCaches } from "../../cache/listCache.js";
+import { releaseTeamName } from "../../utils/teamNames.js";
 import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, UserDoc } from "../../types/models.js";
 import {
   adminProblemStatementIdParamsSchema,
@@ -74,6 +76,7 @@ function destroyTeamInTx(
 
   tx.delete(teamRef);
   tx.delete(codeRef);
+  releaseTeamName(tx, team.name);
 
   memberSnaps.forEach((memberSnap) => {
     const member = userFromSnap(memberSnap);
@@ -350,6 +353,7 @@ adminRouter.delete(
 
       await firestore.runTransaction(async (tx) => {
         const userRef = usersCollection.doc(targetEmail);
+        const lockRef = agentLocksCollection.doc(targetEmail);
         const user = userFromSnap(await tx.get(userRef));
         if (!user) {
           throw new HttpError(404, ERROR_CODES.NOT_FOUND, "User was not found.");
@@ -359,46 +363,56 @@ adminRouter.delete(
         }
 
         const now = FieldValue.serverTimestamp();
-        const lockRef = agentLocksCollection.doc(targetEmail);
+
+        // ALL reads first (Firestore transaction rule)
+        let team: TeamDoc | null = null;
+        let memberSnaps: FirebaseFirestore.DocumentSnapshot[] = [];
+        let pendingRequests: FirebaseFirestore.QuerySnapshot | null = null;
+        const pendingFromUser = await tx.get(
+          teamRequestsCollection.where("fromEmail", "==", targetEmail).where("status", "==", "PENDING")
+        );
 
         if (user.teamId) {
           const teamRef = teamsCollection.doc(user.teamId);
-          const team = teamFromSnap(await tx.get(teamRef));
+          team = teamFromSnap(await tx.get(teamRef));
           if (team) {
             if (team.leaderEmail === targetEmail || user.role === "LEADER") {
               destroyedTeamId = team.id;
               notifyEmails = [...new Set([...team.memberEmails, team.leaderEmail])];
               const memberRefs = team.memberEmails.map((email) => usersCollection.doc(email));
-              const memberSnaps = await Promise.all(memberRefs.map((ref) => tx.get(ref)));
-              const pendingRequests = await tx.get(
+              memberSnaps = await Promise.all(memberRefs.map((ref) => tx.get(ref)));
+              pendingRequests = await tx.get(
                 teamRequestsCollection.where("teamId", "==", team.id).where("status", "==", "PENDING")
               );
               pendingRequests.docs.forEach((requestSnap) => {
                 const fromEmail = String(requestSnap.data()?.fromEmail || "").toLowerCase();
                 if (fromEmail) notifyEmails.push(fromEmail);
               });
-              destroyTeamInTx(tx, team, memberSnaps, pendingRequests, now, {
-                notifyDeleted: true,
-                skipUserEmail: targetEmail
-              });
-            } else {
-              const nextEmails = team.memberEmails.filter((e) => e !== targetEmail);
-              const nextSummaries = (team.memberSummaries || []).filter((m) => m.email !== targetEmail);
-              tx.update(teamRef, {
-                memberEmails: nextEmails,
-                memberSummaries: nextSummaries,
-                memberCount: nextEmails.length,
-                updatedAt: now
-              });
-              notifyEmails.push(team.leaderEmail, ...nextEmails);
             }
           }
         }
 
-        // Cancel any pending join requests from this user
-        const pendingFromUser = await tx.get(
-          teamRequestsCollection.where("fromEmail", "==", targetEmail).where("status", "==", "PENDING")
-        );
+        // Writes after all reads
+        if (team) {
+          if (destroyedTeamId && pendingRequests) {
+            destroyTeamInTx(tx, team, memberSnaps, pendingRequests, now, {
+              notifyDeleted: true,
+              skipUserEmail: targetEmail
+            });
+          } else if (team.leaderEmail !== targetEmail && user.role !== "LEADER") {
+            const teamRef = teamsCollection.doc(team.id);
+            const nextEmails = team.memberEmails.filter((e) => e !== targetEmail);
+            const nextSummaries = (team.memberSummaries || []).filter((m) => m.email !== targetEmail);
+            tx.update(teamRef, {
+              memberEmails: nextEmails,
+              memberSummaries: nextSummaries,
+              memberCount: nextEmails.length,
+              updatedAt: now
+            });
+            notifyEmails.push(team.leaderEmail, ...nextEmails);
+          }
+        }
+
         pendingFromUser.docs.forEach((snap) => {
           tx.update(snap.ref, { status: "CANCELLED", updatedAt: now });
         });

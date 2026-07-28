@@ -1,0 +1,193 @@
+/* Shared player card — identical look on Agent Select + Home */
+
+.player-card {
+  --pc-color: #f0c24b;
+  --pc-color-rgb: 240, 194, 75;
+  --pc-w: var(--card-w, clamp(132px, 14vw, 176px));
+  --pc-font-display: 'Rajdhani', 'Chakra Petch', sans-serif;
+  --pc-font-body: 'Inter', 'Chakra Petch', sans-serif;
+  --pc-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --pc-transition: 350ms;
+
+  position: relative;
+  width: var(--pc-w);
+  aspect-ratio: 9 / 23;
+  height: auto;
+  max-height: min(62vh, 560px);
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.player-card *,
+.player-card *::before,
+.player-card *::after {
+  box-sizing: border-box;
+}
+
+.player-card__top-bar {
+  width: 100%;
+  height: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.player-card__top-line {
+  flex: 1;
+  height: 2px;
+  background: var(--pc-color);
+  box-shadow: 0 0 8px rgba(var(--pc-color-rgb), 0.6);
+  transition: background var(--pc-transition) var(--pc-ease);
+}
+
+.player-card__top-notch {
+  width: 14px;
+  height: 6px;
+  background: var(--pc-color);
+  clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+  transition: background var(--pc-transition) var(--pc-ease);
+}
+
+.player-card__body {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 2px solid var(--pc-color);
+  background: rgba(8, 12, 18, 0.95);
+  box-shadow:
+    0 16px 45px rgba(0, 0, 0, 0.85),
+    0 0 38px rgba(var(--pc-color-rgb), 0.32),
+    inset 0 0 20px rgba(var(--pc-color-rgb), 0.12);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    border-color var(--pc-transition) var(--pc-ease),
+    box-shadow var(--pc-transition) var(--pc-ease);
+  clip-path: polygon(0 0, 100% 0, 100% 92%, 50% 100%, 0 92%);
+}
+
+.player-card__img {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #0a0e14;
+}
+
+.player-card__img img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center top;
+  opacity: 0;
+  transition: opacity var(--pc-transition) var(--pc-ease);
+  will-change: opacity;
+}
+
+.player-card__img img.is-active {
+  opacity: 1;
+}
+
+.player-card__banner {
+  width: 100%;
+  padding: clamp(6px, 1vh, 9px) 8px;
+  background: var(--pc-color);
+  text-align: center;
+  z-index: 6;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+  transition: background var(--pc-transition) var(--pc-ease);
+  flex-shrink: 0;
+}
+
+.player-card__banner span {
+  font-family: var(--pc-font-display);
+  font-size: clamp(12px, 1.6vw, 16px);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: #0a0e14;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  max-width: 100%;
+}
+
+.player-card__tagline {
+  font-family: var(--pc-font-body);
+  font-size: clamp(9px, 1.2vw, 10.5px);
+  color: rgba(236, 232, 225, 0.7);
+  text-align: center;
+  margin-top: 4px;
+  letter-spacing: 0.5px;
+  padding: 0 6px 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.player-card__accents {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.player-card__accent {
+  width: 20px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.85);
+  transform: rotate(-35deg);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.5);
+}
+
+.player-card__accent.is-right {
+  transform: rotate(35deg);
+}
+
+/* Roster cards — adaptive labels inside tight slots */
+.player-card--roster .player-card__banner {
+  padding: clamp(3px, 5%, 8px) clamp(4px, 6%, 8px);
+  min-height: 0;
+}
+
+.player-card--roster .player-card__banner span {
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: unset;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.15;
+  word-break: break-word;
+  hyphens: auto;
+}
+
+.player-card--roster .player-card__tagline {
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: unset;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+  margin-top: 2px;
+  padding: 0 clamp(3px, 5%, 6px) clamp(4px, 6%, 8px);
+}

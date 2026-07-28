@@ -1,0 +1,204 @@
+.rk-shell {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.rk-shell::-webkit-scrollbar,
+.rk-shell *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+.rk-body {
+  gap: 24px;
+  padding: 12px clamp(12px, 2.5vw, 28px) 32px;
+}
+
+.rk-podium {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--cq-line-soft);
+}
+
+.rk-podium-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(6, 12, 18, 0.35) 0%, rgba(6, 12, 18, 0.72) 100%),
+    url('/rank.png') center center / cover no-repeat;
+  pointer-events: none;
+}
+
+.rk-podium-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px clamp(8px, 1.5vw, 16px) 28px;
+}
+
+.rk-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 clamp(4px, 1vw, 8px);
+}
+
+.rk-eyebrow,
+.rk-team-eyebrow {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--cq-mist-dim);
+}
+
+.rk-section-head h2 {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: clamp(1.2rem, 2.4vw, 1.55rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cq-paper);
+}
+
+.rk-section-head p {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.82rem;
+  color: var(--cq-mist);
+  max-width: 52ch;
+}
+
+/* Podium — hero scale */
+.rk-roster--podium {
+  min-height: min(56vh, 520px);
+  padding: 16px clamp(4px, 1vw, 12px) 28px;
+}
+
+.rk-roster--podium .cq-slot--lg {
+  width: clamp(128px, 14vw, 168px);
+}
+
+.rk-roster--podium .cq-slot--md {
+  width: clamp(114px, 12.5vw, 152px);
+  transform: translateY(10px);
+}
+
+.rk-roster--podium .cq-slot--sm {
+  width: clamp(102px, 11vw, 138px);
+  transform: translateY(18px);
+}
+
+.rk-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rk-teams-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.rk-team-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px clamp(6px, 1vw, 10px) 14px;
+  background: rgba(10, 16, 22, 0.42);
+  border: 1px solid var(--cq-line-soft);
+  clip-path: polygon(0 12px, 12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+
+.rk-team-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 4px;
+  border-bottom: 1px solid rgba(42, 70, 86, 0.55);
+}
+
+.rk-team-head h3 {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cq-paper);
+}
+
+.rk-team-score {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.35rem;
+  letter-spacing: 0.08em;
+  color: var(--cq-cyan);
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--cq-cyan) 35%, var(--cq-line));
+  background: rgba(47, 224, 201, 0.06);
+  min-width: 2.6ch;
+  text-align: center;
+}
+
+/* Qualified teams — compact roster */
+.rk-roster--compact {
+  min-height: min(22vh, 210px);
+  padding: 8px 4px 12px;
+  gap: clamp(6px, 1vw, 10px);
+}
+
+.rk-teams-grid .rk-roster--compact {
+  min-height: min(20vh, 200px);
+}
+
+.rk-roster--compact .cq-slot--lg {
+  width: clamp(72px, 7vw, 96px);
+}
+
+.rk-roster--compact .cq-slot--md {
+  width: clamp(66px, 6.5vw, 88px);
+  transform: translateY(5px);
+}
+
+.rk-roster--compact .cq-slot--sm {
+  width: clamp(60px, 6vw, 80px);
+  transform: translateY(8px);
+}
+
+.rk-roster--compact .cq-slot-empty .plus {
+  font-size: 1rem;
+}
+
+.rk-roster--compact .cq-slot-empty .label {
+  font-size: 0.5rem;
+}
+
+.rk-empty {
+  padding: 24px 16px;
+  text-align: center;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cq-mist-dim);
+  border: 1px dashed var(--cq-line-soft);
+}
+
+@media (max-width: 900px) {
+  .rk-roster--podium {
+    min-height: min(48vh, 440px);
+  }
+
+  .rk-teams-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rk-roster--compact {
+    min-height: min(22vh, 200px);
+  }
+}

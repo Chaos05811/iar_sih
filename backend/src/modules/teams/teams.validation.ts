@@ -33,3 +33,8 @@ export const idParamSchema = z.object({
 export const teamIdParamSchema = z.object({
   teamId: z.string().min(1)
 });
+
+export const kickMemberParamsSchema = z.object({
+  teamId: z.string().min(1),
+  memberEmail: z.string().min(3).max(320)
+});

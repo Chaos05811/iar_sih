@@ -3,10 +3,12 @@ import {
   buildBasicSquadSnapshot,
   buildNotificationsSnapshot,
   buildSquadSnapshot,
-  invalidateSquadCache
+  invalidateSquadCache,
+  seedTeamCache
 } from "./snapshots.js";
 import { teamsCollection } from "../utils/firestoreRefs.js";
 import { teamFromSnap } from "../utils/firestoreLoaders.js";
+import type { TeamDoc } from "../types/models.js";
 
 export async function pushSquadToUser(email: string) {
   const io = getIo();
@@ -14,7 +16,6 @@ export async function pushSquadToUser(email: string) {
   const normalized = String(email).trim().toLowerCase();
   try {
     invalidateSquadCache([normalized]);
-    // Fast paint first
     const basic = await buildBasicSquadSnapshot(normalized);
     io.to(userRoom(normalized)).emit("squad:update", basic);
     const full = await buildSquadSnapshot(normalized);
@@ -39,14 +40,16 @@ export async function pushNotificationsToUser(email: string) {
   }
 }
 
-/**
- * Build one full squad payload from the leader's view and fan out to members
- * (each still gets their own `me`, but team/pending are shared).
- */
-export async function pushSquadToTeam(teamId: string, extraEmails: string[] = []) {
+export async function pushSquadToTeam(
+  teamId: string,
+  extraEmails: string[] = [],
+  knownTeam?: TeamDoc | null
+) {
   if (!teamId) return;
   const io = getIo();
-  const team = teamFromSnap(await teamsCollection.doc(teamId).get());
+  const team = knownTeam ?? teamFromSnap(await teamsCollection.doc(teamId).get());
+  if (team) seedTeamCache(team);
+
   const emails = [
     ...new Set<string>([
       ...(team?.memberEmails ?? []),
@@ -57,13 +60,9 @@ export async function pushSquadToTeam(teamId: string, extraEmails: string[] = []
 
   invalidateSquadCache(emails, [teamId]);
 
-  // One basic emit from leader's team doc to team room (instant roster)
   if (io && team?.leaderEmail) {
     const basic = await buildBasicSquadSnapshot(team.leaderEmail);
-    io.to(teamRoom(teamId)).emit("squad:update", {
-      ...basic,
-      // team room clients still filter by me.email — also push per-user below
-    });
+    io.to(teamRoom(teamId)).emit("squad:update", basic);
   }
 
   await Promise.all(emails.map((email) => pushSquadToUser(email)));
@@ -78,4 +77,10 @@ export async function pushLiveBundle(emails: string[]) {
       await pushNotificationsToUser(email);
     })
   );
+}
+
+export function emitOpenworldUpdate() {
+  const io = getIo();
+  if (!io) return;
+  io.to("openworld").emit("openworld:update", { at: Date.now() });
 }

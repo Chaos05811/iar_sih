@@ -6,6 +6,7 @@ import { HttpError } from "../utils/httpError.js";
 import { sendError } from "../utils/apiResponse.js";
 import { isAllowedIarEmail, normalizeEmail, usersCollection } from "../utils/firestoreRefs.js";
 import { userFromSnap } from "../utils/firestoreLoaders.js";
+import { getCachedToken, getCachedUser, setCachedToken, setCachedUser } from "../cache/authCache.js";
 
 export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
   const started = Date.now();
@@ -13,20 +14,33 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
     const token = req.header("authorization")?.replace(/^Bearer\s+/i, "");
 
     if (token) {
-      const decoded = await getFirebaseAdmin().auth().verifyIdToken(token);
-      if (!decoded.email) {
-        throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Firebase token is missing an email.");
-      }
+      const cached = getCachedToken(token);
+      if (cached) {
+        req.auth = {
+          firebaseUid: cached.uid,
+          email: cached.email
+        };
+      } else {
+        const decoded = await getFirebaseAdmin().auth().verifyIdToken(token);
+        if (!decoded.email) {
+          throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Firebase token is missing an email.");
+        }
 
-      const email = normalizeEmail(decoded.email);
-      if (!isAllowedIarEmail(email)) {
-        throw new HttpError(403, ERROR_CODES.FORBIDDEN, IAR_EMAIL_ERROR);
-      }
+        const email = normalizeEmail(decoded.email);
+        if (!isAllowedIarEmail(email)) {
+          throw new HttpError(403, ERROR_CODES.FORBIDDEN, IAR_EMAIL_ERROR);
+        }
 
-      req.auth = {
-        firebaseUid: decoded.uid,
-        email
-      };
+        req.auth = {
+          firebaseUid: decoded.uid,
+          email
+        };
+        setCachedToken(token, {
+          uid: decoded.uid,
+          email,
+          exp: typeof decoded.exp === "number" ? decoded.exp : Math.floor(Date.now() / 1000) + 3600
+        });
+      }
     } else if (env.AUTH_BYPASS_ENABLED) {
       const email = normalizeEmail(req.header("x-dev-email") ?? env.DEV_USER_EMAIL);
       if (!isAllowedIarEmail(email)) {
@@ -41,8 +55,16 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
       throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Missing bearer token.");
     }
 
-    const userSnap = await usersCollection.doc(req.auth.email!).get();
-    req.currentUser = userFromSnap(userSnap) ?? undefined;
+    const email = req.auth.email!;
+    const cachedUser = getCachedUser(email);
+    if (cachedUser) {
+      req.currentUser = cachedUser;
+    } else {
+      const userSnap = await usersCollection.doc(email).get();
+      const user = userFromSnap(userSnap) ?? undefined;
+      if (user) setCachedUser(user);
+      req.currentUser = user;
+    }
 
     console.log(
       `[auth] ${req.method} ${req.path} email=${req.auth.email} profile=${Boolean(req.currentUser)} ${Date.now() - started}ms`

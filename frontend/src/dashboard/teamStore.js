@@ -4,7 +4,7 @@
  */
 
 import { api } from '../lib/api';
-import { cacheProfile } from '../lib/authSession';
+import { cacheProfile, readCachedProfile } from '../lib/authSession';
 
 const MY_TEAM_KEY = 'sihMyTeam';
 
@@ -198,10 +198,36 @@ export async function syncMyTeamFromRegistry() {
   }
 }
 
+function resolveLocalMe(overrides = {}) {
+  const cached = cache.me || (() => {
+    const p = readCachedProfile();
+    if (!p?.email) return null;
+    return {
+      email: p.email,
+      name: p.fullName || p.name,
+      role: p.role,
+      teamId: p.teamId,
+    };
+  })();
+  if (!cached?.email) return null;
+  const clean = Object.fromEntries(
+    Object.entries(overrides).filter(([, v]) => v !== undefined && v !== null)
+  );
+  const me = { ...cached, ...clean };
+  cache.me = me;
+  cacheProfile(me);
+  return me;
+}
+
 export async function createTeam({ name }) {
   const apiTeam = await api.createTeam({ name });
-  const me = await api.getMe();
-  cacheProfile(me);
+  const me =
+    resolveLocalMe({
+      role: 'LEADER',
+      teamId: apiTeam.id,
+      name: apiTeam.leader?.name,
+      email: apiTeam.leader?.email,
+    }) || (await api.getMe().then((u) => (cacheProfile(u), (cache.me = u), u)));
   const team = mapApiTeam(apiTeam, []);
   cache.team = team;
   const myTeam = mapMyTeam({
@@ -240,8 +266,9 @@ export async function requestJoinTeam({ code }) {
 
   try {
     const request = await api.joinTeam({ teamCode: normalized });
-    const me = await api.getMe();
-    cacheProfile(me);
+    const me =
+      resolveLocalMe() ||
+      (await api.getMe().then((u) => (cacheProfile(u), (cache.me = u), u)));
 
     const pendingJoin = await api.getMyTeamRequests().catch(() => null);
     const apiTeam = pendingJoin?.team;
@@ -296,7 +323,6 @@ export async function cancelJoinRequest() {
 export async function approveJoinRequest(_code, requestId) {
   try {
     await api.respondJoinRequest(requestId, 'accept');
-    // Live listeners refresh roster / pending lists.
     return { ok: true, team: cache.team };
   } catch (error) {
     return { ok: false, error: error.message };
@@ -312,6 +338,15 @@ export async function rejectJoinRequest(_code, requestId) {
   }
 }
 
+export async function kickMember(teamId, memberEmail) {
+  try {
+    await api.kickTeamMember(teamId, memberEmail);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
 export async function submitTeamForApproval() {
   const current = loadMyTeam();
   let teamId = current?.teamId || cache.team?.id;
@@ -321,8 +356,8 @@ export async function submitTeamForApproval() {
   }
   if (!teamId) return { ok: false, error: 'No team to submit.' };
   try {
-    await api.submitTeam(teamId);
-    await refreshFromApi();
+    const team = await api.submitTeam(teamId);
+    if (team) cache.team = mapApiTeam(team, cache.team?.pending || []);
     return { ok: true, team: cache.team };
   } catch (error) {
     return { ok: false, error: error.message };

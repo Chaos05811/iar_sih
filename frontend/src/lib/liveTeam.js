@@ -7,10 +7,12 @@ let socket = null;
 let connectPromise = null;
 const squadListeners = new Map(); // email -> Set<fn>
 const notifListeners = new Map(); // email -> Set<fn>
+const openworldListeners = new Set();
 /** Last squad payload per email — instant paint on re-subscribe without round-trip */
 const lastSquadByEmail = new Map();
 const lastNotifs = { items: null };
 const LAST_SQUAD_KEY = 'sihLastSquad';
+const LAST_NOTIFS_KEY = 'sihLastNotifs';
 
 function readPersistedSquad(email) {
   try {
@@ -29,6 +31,24 @@ function persistSquad(payload) {
     if (payload?.me?.email) {
       localStorage.setItem(LAST_SQUAD_KEY, JSON.stringify(payload));
     }
+  } catch {
+    /* ignore */
+  }
+}
+
+function readPersistedNotifs() {
+  try {
+    const raw = localStorage.getItem(LAST_NOTIFS_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function persistNotifs(items) {
+  try {
+    localStorage.setItem(LAST_NOTIFS_KEY, JSON.stringify(items || []));
   } catch {
     /* ignore */
   }
@@ -118,6 +138,7 @@ export async function ensureLiveSocket() {
 
       socket.on('notifications:update', (items) => {
         lastNotifs.items = items;
+        persistNotifs(items);
         notifListeners.forEach((set) => {
           set.forEach((fn) => {
             try {
@@ -126,6 +147,16 @@ export async function ensureLiveSocket() {
               console.warn('[ws] notif listener error', err);
             }
           });
+        });
+      });
+
+      socket.on('openworld:update', (payload) => {
+        openworldListeners.forEach((fn) => {
+          try {
+            fn(payload);
+          } catch (err) {
+            console.warn('[ws] openworld listener error', err);
+          }
         });
       });
 
@@ -344,6 +375,18 @@ export function subscribeSquadLive(email, onChange, onError) {
 }
 
 /**
+ * Directory refresh signal (openworld / vacant squads changed).
+ */
+export function subscribeOpenworldUpdate(onUpdate, onError) {
+  if (typeof onUpdate !== 'function') return () => {};
+  openworldListeners.add(onUpdate);
+  ensureLiveSocket().catch((err) => onError?.(err));
+  return () => {
+    openworldListeners.delete(onUpdate);
+  };
+}
+
+/**
  * Live notifications via WebSocket.
  */
 export function subscribeNotifications(email, onChange, onError) {
@@ -361,6 +404,13 @@ export function subscribeNotifications(email, onChange, onError) {
   };
 
   if (lastNotifs.items) onPayload(lastNotifs.items);
+  else {
+    const persisted = readPersistedNotifs();
+    if (persisted) {
+      lastNotifs.items = persisted;
+      onPayload(persisted);
+    }
+  }
 
   const remove = addListener(notifListeners, normalized, onPayload);
 
@@ -399,6 +449,8 @@ function notifTitle(type, payload = {}) {
       return `Team ${payload.status || 'updated'}`;
     case 'TEAM_DELETED':
       return 'Team deleted';
+    case 'TEAM_KICKED':
+      return 'Removed from squad';
     default:
       return 'Notification';
   }
@@ -416,6 +468,8 @@ function notifBody(type, payload = {}) {
       return payload.feedback || `Status is now ${payload.status || 'updated'}.`;
     case 'TEAM_DELETED':
       return `${payload.teamName || 'Your team'} was removed by an admin.`;
+    case 'TEAM_KICKED':
+      return `You were removed from ${payload.teamName || 'the squad'}.`;
     default:
       return 'Open Squad for details.';
   }

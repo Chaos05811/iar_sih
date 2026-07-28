@@ -26,6 +26,8 @@ import {
   publicTeam
 } from "../../utils/serializers.js";
 import { pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
+import { invalidateUsers } from "../../cache/authCache.js";
+import { invalidateAnnouncements, invalidateDirectoryCaches } from "../../cache/listCache.js";
 import type { AnnouncementDoc, TeamDoc, UserDoc } from "../../types/models.js";
 import {
   adminTeamIdParamsSchema,
@@ -110,7 +112,8 @@ adminRouter.patch(
 
       const updated = await hydrateTeam(teamFromSnap(await teamsCollection.doc(id).get())!);
       sendData(res, publicTeam(updated));
-      void pushSquadToTeam(id);
+      invalidateDirectoryCaches();
+      void pushSquadToTeam(id, [], updated);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
       next(error);
@@ -125,6 +128,7 @@ adminRouter.patch(
     try {
       const { id } = req.params as { id: string };
       const score = normalizeTeamScore(req.body.score);
+      let known: TeamDoc | null = null;
 
       await firestore.runTransaction(async (tx) => {
         const teamRef = teamsCollection.doc(id);
@@ -137,11 +141,13 @@ adminRouter.patch(
           score,
           updatedAt: FieldValue.serverTimestamp()
         });
+        known = { ...team, score };
       });
 
-      const updated = await hydrateTeam(teamFromSnap(await teamsCollection.doc(id).get())!);
+      const updated = await hydrateTeam(known!);
       sendData(res, publicTeam(updated));
-      void pushSquadToTeam(id);
+      invalidateDirectoryCaches();
+      void pushSquadToTeam(id, [], known);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
       next(error);
@@ -212,6 +218,8 @@ adminRouter.delete(
       });
 
       sendData(res, { id: teamId, name: deletedTeamName, deleted: true });
+      invalidateUsers(notifyEmails);
+      invalidateDirectoryCaches();
       void pushLiveBundle(notifyEmails);
     } catch (error) {
       next(error);
@@ -304,8 +312,17 @@ adminRouter.post("/admin/announcements", validate({ body: announcementSchema }),
       await ref.update({ emailSentAt: FieldValue.serverTimestamp() });
     }
 
-    const snap = await ref.get();
-    sendData(res, publicAnnouncement({ id: snap.id, ...(snap.data() as Omit<AnnouncementDoc, "id">) }), 201);
+    invalidateAnnouncements();
+    const payload = publicAnnouncement({
+      id: ref.id,
+      title: req.body.title,
+      body: req.body.body,
+      sendEmail,
+      emailSentAt: null,
+      postedByEmail: req.currentUser!.email,
+      createdAt: new Date()
+    });
+    sendData(res, payload, 201);
   } catch (error) {
     next(error);
   }

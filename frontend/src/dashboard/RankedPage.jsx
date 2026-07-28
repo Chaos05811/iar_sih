@@ -11,6 +11,9 @@ const SLOT_TIER = ['sm', 'md', 'lg', 'lg', 'md', 'sm'];
 
 const PODIUM_SLOTS = Array.from({ length: SQUAD_SIZE }, () => ({ status: 'empty' }));
 
+/** Module cache for qualified approved teams */
+let lastRankedTeams = null;
+
 function agentLookForIndex(i) {
   const a = AGENTS[i % AGENTS.length];
   return { card: a.card, color: a.color, colorRgb: a.colorRgb };
@@ -124,14 +127,14 @@ function RosterGrid({ slots, emptyLabel = 'TBD', compact = false }) {
  * full squads listed below in the same roster layout as Competitive.
  */
 export default function RankedPage() {
-  const [teams, setTeams] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [teams, setTeams] = useState(() => lastRankedTeams || []);
+  const [loading, setLoading] = useState(!lastRankedTeams);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      if (!lastRankedTeams) setLoading(true);
       setError('');
       try {
         const approved = await api.getTeams({ state: 'APPROVED' });
@@ -142,9 +145,10 @@ export default function RankedPage() {
           .filter((team) => team.memberCount === SQUAD_SIZE)
           .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 
+        lastRankedTeams = qualified;
         setTeams(qualified);
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && !lastRankedTeams) {
           setError(err?.message || 'Could not load ranked teams.');
           setTeams([]);
         }

@@ -27,6 +27,8 @@ export type TeamDoc = {
   name: string;
   leaderEmail: string;
   memberEmails: string[];
+  /** Denormalized count — kept in sync on create/accept/kick */
+  memberCount?: number;
   /** Sprint score — defaults to 0 until admin sets it */
   score?: number;
   /** Denormalized roster for fast WebSocket basic snapshots */

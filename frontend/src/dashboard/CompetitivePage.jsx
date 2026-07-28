@@ -13,6 +13,7 @@ import {
   saveMyTeam,
   submitTeamForApproval,
   updateTeamName,
+  kickMember,
 } from './teamStore';
 
 const SQUAD_SIZE = 6;
@@ -224,18 +225,22 @@ export default function CompetitivePage({
 
     const unsub = subscribeSquadLive(
       playerId,
-      ({ myTeam: nextMy, team }) => {
+      ({ me, myTeam: nextMy, team }) => {
+        // Authoritative solo (kick / leave / delete) — clear even if we expected a squad
+        const confirmedSolo = Boolean(me && !me.teamId && !nextMy);
+
         if (nextMy) saveMyTeam(nextMy);
-        else if (!nextMy && loadMyTeam()?.status === 'pending') {
+        else if (!nextMy && loadMyTeam()?.status === 'pending' && !confirmedSolo) {
           /* keep local pending until listener confirms */
-        } else if (!expectInSquad) {
-          saveMyTeam(nextMy);
+        } else if (confirmedSolo || !expectInSquad) {
+          saveMyTeam(null);
         }
 
         if (nextMy) setMyTeam(nextMy);
-        else if (!expectInSquad) setMyTeam(null);
+        else if (confirmedSolo || !expectInSquad) setMyTeam(null);
 
         if (team) setTeamSnapshot(team);
+        else if (confirmedSolo) setTeamSnapshot(null);
 
         if (nextMy?.approvalState) setApprovalState(nextMy.approvalState);
 
@@ -250,7 +255,7 @@ export default function CompetitivePage({
           setPhase('waiting');
           if (team?.name) setCreatedName(team.name);
           if (team?.code) setCreatedCode(team.code);
-        } else if (!nextMy && !expectInSquad) {
+        } else if (confirmedSolo || (!nextMy && !expectInSquad)) {
           setPhase((prev) => {
             if (prev === 'create' || prev === 'join' || prev === 'created') return prev;
             return resolvePhase(initialIntent, null, false);
@@ -371,23 +376,54 @@ export default function CompetitivePage({
 
   async function handleApproveRequest(requestId) {
     if (!myTeam?.code) return;
+    const prevPending = teamSnapshot?.pending || [];
+    setTeamSnapshot((prev) =>
+      prev
+        ? { ...prev, pending: (prev.pending || []).filter((r) => r.id !== requestId) }
+        : prev
+    );
     const result = await approveJoinRequest(myTeam.code, requestId);
-    if (!result.ok) setFormError(result.error || 'Could not accept request.');
+    if (!result.ok) {
+      setTeamSnapshot((prev) => (prev ? { ...prev, pending: prevPending } : prev));
+      setFormError(result.error || 'Could not accept request.');
+    }
   }
 
   async function handleRejectRequest(requestId) {
     if (!myTeam?.code) return;
+    const prevPending = teamSnapshot?.pending || [];
+    setTeamSnapshot((prev) =>
+      prev
+        ? { ...prev, pending: (prev.pending || []).filter((r) => r.id !== requestId) }
+        : prev
+    );
     const result = await rejectJoinRequest(myTeam.code, requestId);
-    if (!result.ok) setFormError(result.error || 'Could not reject request.');
+    if (!result.ok) {
+      setTeamSnapshot((prev) => (prev ? { ...prev, pending: prevPending } : prev));
+      setFormError(result.error || 'Could not reject request.');
+    }
   }
 
-  function handleRemove(idx) {
+  async function handleRemove(idx) {
     if (!isLeader) return;
+    const slot = slots[idx];
+    if (!slot || slot.status !== 'filled' || slot.isHost) return;
+    const memberEmail = slot.player?.id;
+    const teamId = myTeam?.teamId || teamSnapshot?.id;
+    if (!memberEmail || !teamId) return;
+
     if (pendingTimers.current[idx]) {
       clearTimeout(pendingTimers.current[idx]);
       delete pendingTimers.current[idx];
     }
+
+    const prevSlots = slots;
     setSlots((prev) => prev.map((s, i) => (i === idx ? emptySlot() : s)));
+    const result = await kickMember(teamId, memberEmail);
+    if (!result.ok) {
+      setSlots(prevSlots);
+      setFormError(result.error || 'Could not remove member.');
+    }
   }
 
   async function handleAskApproval() {

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import './operativemarket.css';
 import { api } from '../lib/api';
 import { readCachedProfile } from '../lib/authSession';
+import { subscribeOpenworldUpdate } from '../lib/liveTeam';
 import { AGENTS } from '../agent-select/agents';
 
 const FILTERS = [
@@ -9,6 +10,9 @@ const FILTERS = [
   { id: 'vacant_squads', label: 'Vacant Squads', test: (e) => e.kind === 'squad' && e.open },
   { id: 'female_lone_wolf', label: 'Female Lone Wolf', test: (e) => e.kind === 'solo' && e.gender === 'female' },
 ];
+
+/** Module cache — paint instantly on remount */
+let lastOpenworld = { solos: null, squads: null };
 
 function normalizeGender(gender) {
   const g = String(gender || '').trim().toLowerCase();
@@ -115,35 +119,63 @@ export default function OperativeMarket() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const cachedSolos = lastOpenworld.solos;
+    const cachedSquads = lastOpenworld.squads;
+    if (cachedSolos || cachedSquads) {
+      setEntries([...(cachedSolos || []), ...(cachedSquads || [])]);
+      setLoading(false);
+    } else {
       setLoading(true);
-      setError('');
+    }
+    setError('');
+
+    async function loadDirectory({ quiet } = {}) {
       try {
-        const [individuals, teams] = await Promise.all([
-          api.getOpenworld(),
-          api.getTeams({ hasVacancy: true }).catch(() => []),
-        ]);
-        if (cancelled) return;
+        const individualsPromise = api.getOpenworld().then((individuals) => {
+          if (cancelled) return;
+          const solos = (individuals || [])
+            .map((u, i) => mapIndividual(u, i, selfEmail))
+            .filter(Boolean);
+          lastOpenworld.solos = solos;
+          setEntries((prev) => {
+            const squads = prev.filter((e) => e.kind === 'squad');
+            return [...solos, ...squads];
+          });
+          if (!quiet) setLoading(false);
+        });
 
-        const solos = (individuals || [])
-          .map((u, i) => mapIndividual(u, i, selfEmail))
-          .filter(Boolean);
-        const squads = (teams || [])
-          .map((t, i) => mapVacantTeam(t, i))
-          .filter(Boolean);
+        const teamsPromise = api.getTeams({ hasVacancy: true }).catch(() => []).then((teams) => {
+          if (cancelled) return;
+          const squads = (teams || [])
+            .map((t, i) => mapVacantTeam(t, i))
+            .filter(Boolean);
+          lastOpenworld.squads = squads;
+          setEntries((prev) => {
+            const solos = prev.filter((e) => e.kind === 'solo');
+            return [...solos, ...squads];
+          });
+        });
 
-        setEntries([...solos, ...squads]);
+        await Promise.all([individualsPromise, teamsPromise]);
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && !lastOpenworld.solos && !lastOpenworld.squads) {
           setError(err?.message || 'Could not load open world.');
           setEntries([]);
         }
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
+    }
+
+    loadDirectory();
+
+    const unsub = subscribeOpenworldUpdate(() => {
+      if (!cancelled) loadDirectory({ quiet: true });
+    });
+
     return () => {
       cancelled = true;
+      unsub();
     };
   }, [selfEmail]);
 

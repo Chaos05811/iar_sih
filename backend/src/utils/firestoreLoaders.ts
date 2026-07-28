@@ -30,6 +30,10 @@ export function teamFromSnap(snapshot: DocumentSnapshot | QueryDocumentSnapshot)
     submittedAt: data.submittedAt ?? null,
     reviewedAt: data.reviewedAt ?? null,
     memberEmails: data.memberEmails ?? [],
+    memberCount:
+      typeof data.memberCount === "number"
+        ? data.memberCount
+        : (data.memberEmails ?? []).length,
     memberSummaries: data.memberSummaries,
     score: typeof data.score === "number" && Number.isFinite(data.score) ? Math.max(0, Math.floor(data.score)) : 0
   };

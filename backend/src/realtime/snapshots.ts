@@ -125,6 +125,16 @@ export function invalidateAllSquadCache() {
   teamCache.clear();
 }
 
+/** Seed team cache after a write so push skips an extra Firestore read. */
+export function seedTeamCache(team: TeamDoc & { memberSummaries?: MemberSummary[] }) {
+  if (!team?.id) return;
+  teamCache.set(team.id, {
+    at: Date.now(),
+    team,
+    public: basicPublicTeam(team)
+  });
+}
+
 async function loadTeamDoc(teamId: string): Promise<(TeamDoc & { memberSummaries?: MemberSummary[] }) | null> {
   const cached = teamCache.get(teamId);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {

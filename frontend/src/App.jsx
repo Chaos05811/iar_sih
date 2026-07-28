@@ -4,6 +4,7 @@ import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signOut,
 } from 'firebase/auth';
 import LandingPage from './landing/LandingPage';
 import SignIn from './auth/SignIn';
@@ -164,10 +165,30 @@ function SignUpRoute() {
           try {
             await createUserWithEmailAndPassword(auth, email, data.password);
           } catch (authError) {
-            if (authError?.code === 'auth/email-already-in-use') {
-              await signInWithEmailAndPassword(auth, email, data.password);
-            } else {
+            if (authError?.code !== 'auth/email-already-in-use') {
               throw authError;
+            }
+
+            // Firebase account exists — only finish signup if Firestore profile is missing.
+            try {
+              await signInWithEmailAndPassword(auth, email, data.password);
+            } catch {
+              throw new Error('EMAIL ALREADY REGISTERED. SIGN IN INSTEAD.');
+            }
+
+            try {
+              await api.getMe();
+              await signOut(auth);
+              throw new Error('EMAIL ALREADY REGISTERED. SIGN IN INSTEAD.');
+            } catch (meError) {
+              if (meError?.message?.includes('EMAIL ALREADY REGISTERED')) {
+                throw meError;
+              }
+              if (meError?.status !== 401) {
+                await signOut(auth).catch(() => {});
+                throw meError;
+              }
+              // 401: auth ok, no profile yet — allow createProfile below
             }
           }
 
@@ -177,11 +198,17 @@ function SignUpRoute() {
           navigate(profile?.agentCardId ? routeAfterAuth(profile) : '/agent-select');
         } catch (error) {
           const code = error?.code;
-          if (code === 'auth/email-already-in-use') {
+          if (
+            code === 'auth/email-already-in-use' ||
+            String(error?.message || '').includes('EMAIL ALREADY REGISTERED')
+          ) {
             throw new Error('EMAIL ALREADY REGISTERED. SIGN IN INSTEAD.');
           }
           if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-            throw new Error('EMAIL ALREADY REGISTERED. SIGN IN WITH THE CORRECT PASSWORD.');
+            throw new Error('EMAIL ALREADY REGISTERED. SIGN IN INSTEAD.');
+          }
+          if (error?.status === 409) {
+            throw new Error('EMAIL ALREADY REGISTERED. SIGN IN INSTEAD.');
           }
           throw new Error(error?.message || 'SIGN UP FAILED.');
         } finally {

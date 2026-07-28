@@ -2,6 +2,7 @@ import type { Socket } from "socket.io";
 import { ERROR_CODES, IAR_EMAIL_ERROR } from "../config/constants.js";
 import { env } from "../config/env.js";
 import { getFirebaseAdmin } from "../config/firebase.js";
+import { getCachedToken, getCachedUser, setCachedToken, setCachedUser } from "../cache/authCache.js";
 import { isAllowedIarEmail, normalizeEmail, usersCollection } from "../utils/firestoreRefs.js";
 import { userFromSnap } from "../utils/firestoreLoaders.js";
 import type { UserDoc } from "../types/models.js";
@@ -52,12 +53,26 @@ export async function authenticateSocket(socket: Socket): Promise<SocketAuthData
   let firebaseUid = "";
 
   if (token) {
-    const decoded = await getFirebaseAdmin().auth().verifyIdToken(token);
-    if (!decoded.email) {
-      throw new Error("Firebase token is missing an email.");
+    const cached = getCachedToken(token);
+    if (cached) {
+      email = cached.email;
+      firebaseUid = cached.uid;
+    } else {
+      const decoded = await getFirebaseAdmin().auth().verifyIdToken(token);
+      if (!decoded.email) {
+        throw new Error("Firebase token is missing an email.");
+      }
+      email = normalizeEmail(decoded.email);
+      firebaseUid = decoded.uid;
+      if (!isAllowedIarEmail(email)) {
+        throw new Error(IAR_EMAIL_ERROR);
+      }
+      setCachedToken(token, {
+        uid: decoded.uid,
+        email,
+        exp: typeof decoded.exp === "number" ? decoded.exp : Math.floor(Date.now() / 1000) + 3600
+      });
     }
-    email = normalizeEmail(decoded.email);
-    firebaseUid = decoded.uid;
   } else if (env.AUTH_BYPASS_ENABLED && bypassEmail) {
     email = normalizeEmail(bypassEmail);
     firebaseUid = env.DEV_USER_FIREBASE_UID;
@@ -69,22 +84,29 @@ export async function authenticateSocket(socket: Socket): Promise<SocketAuthData
     throw new Error(IAR_EMAIL_ERROR);
   }
 
-  // Fast path: client profile cache already has teamId — skip user doc read for connect
   if (teamIdHint) {
     const user = hintUser(email, firebaseUid, teamIdHint, roleHint, nameHint);
-    // Refresh real user in background for full snapshot accuracy
     void usersCollection
       .doc(email)
       .get()
       .then((snap) => {
         const live = userFromSnap(snap);
-        if (live) socket.data.user = live;
+        if (live) {
+          setCachedUser(live);
+          socket.data.user = live;
+        }
       })
       .catch(() => undefined);
     return { email, firebaseUid, user };
   }
 
+  const cachedUser = getCachedUser(email);
+  if (cachedUser) {
+    return { email, firebaseUid, user: cachedUser };
+  }
+
   const user = userFromSnap(await usersCollection.doc(email).get());
+  if (user) setCachedUser(user);
   return { email, firebaseUid, user };
 }
 

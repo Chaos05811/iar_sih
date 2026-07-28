@@ -8,9 +8,10 @@ import {
 } from "./snapshots.js";
 import type { UserDoc } from "../types/models.js";
 
+const REFRESH_DEBOUNCE_MS = 2000;
+
 /**
- * Fast path: emit basic squad (team doc / denormalized members) immediately.
- * Then enrich with full member profiles. Notifications are deferred — not needed for roster.
+ * Fast path: emit basic squad immediately, then full, then notifications.
  */
 async function sendInitial(socket: Socket, email: string, knownUser?: UserDoc | null) {
   const started = Date.now();
@@ -30,13 +31,21 @@ async function sendInitial(socket: Socket, email: string, knownUser?: UserDoc | 
     console.warn("[ws] full squad failed", email, error instanceof Error ? error.message : error);
   }
 
-  // Notifications after roster — never block squad paint
   try {
     const notifications = await buildNotificationsSnapshot(email);
     socket.emit("notifications:update", notifications);
   } catch (error) {
     console.warn("[ws] notifications failed", email, error instanceof Error ? error.message : error);
   }
+}
+
+function allowRefresh(socket: Socket, kind: "squad" | "notifications") {
+  const key = kind === "squad" ? "_lastSquadRefresh" : "_lastNotifRefresh";
+  const now = Date.now();
+  const last = Number(socket.data[key] || 0);
+  if (now - last < REFRESH_DEBOUNCE_MS) return false;
+  socket.data[key] = now;
+  return true;
 }
 
 export function attachRealtimeHandlers(io: Server) {
@@ -60,6 +69,7 @@ export function attachRealtimeHandlers(io: Server) {
     }
 
     socket.join(userRoom(email));
+    socket.join("openworld");
     const teamId = socket.data.user?.teamId;
     if (teamId) {
       socket.join(teamRoom(teamId));
@@ -70,10 +80,12 @@ export function attachRealtimeHandlers(io: Server) {
     void sendInitial(socket, email, socket.data.user ?? null);
 
     socket.on("squad:refresh", () => {
+      if (!allowRefresh(socket, "squad")) return;
       void sendInitial(socket, email, socket.data.user ?? null);
     });
 
     socket.on("notifications:refresh", async () => {
+      if (!allowRefresh(socket, "notifications")) return;
       try {
         const notifications = await buildNotificationsSnapshot(email);
         socket.emit("notifications:update", notifications);

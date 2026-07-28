@@ -91,6 +91,66 @@ export function publicTeam(team: TeamWithPeople) {
   };
 }
 
+/** Lightweight team card — no per-member Firestore reads. */
+export function publicTeamLight(team: TeamDoc) {
+  const score = normalizeTeamScore(team.score);
+  const summaries =
+    team.memberSummaries && team.memberSummaries.length
+      ? team.memberSummaries
+      : (team.memberEmails || []).map((email) => ({
+          email,
+          name: email,
+          agentCardId: null as string | null
+        }));
+  const members = summaries.map((m) => ({
+    id: m.email,
+    name: m.name || m.email,
+    email: m.email,
+    sem: 0,
+    branch: "",
+    dept: "",
+    gender: "",
+    phone_no: "",
+    agentCardId: m.agentCardId ?? null,
+    role: m.email === team.leaderEmail ? ("LEADER" as const) : ("MEMBER" as const),
+    teamId: team.id
+  }));
+  const leader =
+    members.find((m) => m.email === team.leaderEmail) ||
+    members[0] ||
+    ({
+      id: team.leaderEmail,
+      name: team.leaderEmail,
+      email: team.leaderEmail,
+      sem: 0,
+      branch: "",
+      dept: "",
+      gender: "",
+      phone_no: "",
+      agentCardId: null,
+      role: "LEADER" as const,
+      teamId: team.id
+    } as const);
+
+  return {
+    id: team.id,
+    teamCode: team.teamCode,
+    name: team.name,
+    score,
+    scoreLabel: formatTeamScore(score),
+    status: team.status,
+    state: deriveTeamState(team),
+    feedback: team.feedback,
+    maxSize: team.maxSize,
+    memberCount: team.memberCount ?? members.length,
+    submittedAt: toIso(team.submittedAt),
+    reviewedAt: toIso(team.reviewedAt),
+    createdAt: toIso(team.createdAt),
+    leader,
+    members
+  };
+}
+
 export function publicAnnouncement(announcement: AnnouncementDoc) {
   return {
     id: announcement.id,

@@ -9,7 +9,7 @@ import { AGENTS } from '../agent-select/agents';
 import { getPlayerId, loadMyTeam, saveMyTeam, seedMyTeamFromProfile } from './teamStore';
 import { api } from '../lib/api';
 import { cacheProfile, consumePreferredMenuTab, readCachedProfile } from '../lib/authSession';
-import { subscribeNotifications } from '../lib/liveTeam';
+import { subscribeNotifications, subscribeSquadLive } from '../lib/liveTeam';
 import videoSrc from './assets/DUELISTS __ Official Launch Cinematic Trailer - VALORANT_1080p.mp4';
 import homeVideoSrc from './assets/valocinematic2.mp4';
 import squadVideoSrc from './assets/valocinematic3.mp4';
@@ -157,7 +157,7 @@ export default function MainMenu() {
         const cached = cacheProfile(me);
         setProfile(cached);
 
-        // Seed stub instantly — Firestore live listeners fill roster (no slow /teams/mine)
+        // Background refresh — UI already has cached profile
         if (me.role === 'LEADER' || me.role === 'MEMBER' || me.teamId) {
           seedMyTeamFromProfile(me);
           setTeamEpoch((n) => n + 1);
@@ -210,6 +210,21 @@ export default function MainMenu() {
         setNotifications(items.length ? items : DEMO_NOTIFICATIONS);
       },
       (err) => console.warn('[notifications]', err?.message || err)
+    );
+  }, [profile?.email]);
+
+  useEffect(() => {
+    const email = profile?.email;
+    if (!email) return undefined;
+    return subscribeSquadLive(
+      email,
+      ({ me }) => {
+        if (!me) return;
+        const cached = cacheProfile(me);
+        setProfile(cached);
+        setTeamEpoch((n) => n + 1);
+      },
+      (err) => console.warn('[squad-live-menu]', err?.message || err)
     );
   }, [profile?.email]);
 

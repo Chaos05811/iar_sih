@@ -102,4 +102,10 @@ export const api = {
   getOpenworld() {
     return apiRequest('/openworld');
   },
+  kickTeamMember(teamId, memberEmail) {
+    return apiRequest(
+      `/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberEmail)}/kick`,
+      { method: 'POST' }
+    );
+  },
 };

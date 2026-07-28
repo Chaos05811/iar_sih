@@ -50,6 +50,7 @@ export function clearCachedSession() {
     localStorage.removeItem(MENU_TAB_KEY);
     localStorage.removeItem(MY_TEAM_KEY);
     localStorage.removeItem('sihLastSquad');
+    localStorage.removeItem('sihLastNotifs');
   } catch {
     /* ignore */
   }

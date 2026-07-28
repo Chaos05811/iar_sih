@@ -2,12 +2,12 @@ import { Router } from "express";
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
 import { ERROR_CODES } from "../../config/constants.js";
+import { invalidateUser, setCachedUser } from "../../cache/authCache.js";
 import { authMiddleware, requireUser } from "../../middlewares/auth.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { sendData } from "../../utils/apiResponse.js";
 import { HttpError } from "../../utils/httpError.js";
 import { usersCollection } from "../../utils/firestoreRefs.js";
-import { userFromSnap } from "../../utils/firestoreLoaders.js";
 import { publicUser } from "../../utils/serializers.js";
 
 export const agentsRouter = Router();
@@ -33,22 +33,18 @@ agentsRouter.post(
   validate({ params: claimParamsSchema }),
   async (req, res, next) => {
     try {
-      const email = req.currentUser!.email;
+      const user = req.currentUser!;
       const { cardId } = req.params as { cardId: string };
 
-      const userRef = usersCollection.doc(email);
-      const user = userFromSnap(await userRef.get());
-      if (!user) {
-        throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Create a profile before selecting an agent card.");
-      }
-
-      await userRef.update({
+      await usersCollection.doc(user.email).update({
         agentCardId: cardId,
         updatedAt: FieldValue.serverTimestamp()
       });
 
-      const updated = userFromSnap(await userRef.get());
-      sendData(res, publicUser(updated!));
+      const updated = { ...user, agentCardId: cardId, updatedAt: new Date() };
+      invalidateUser(user.email);
+      setCachedUser(updated);
+      sendData(res, publicUser(updated));
     } catch (error) {
       next(error);
     }

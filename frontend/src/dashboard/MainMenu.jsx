@@ -330,8 +330,8 @@ export default function MainMenu() {
         <button
           type="button"
           className="mm-brand hoverable"
-          title="Open landing page"
-          onClick={() => navigate('/landing')}
+          title="Home"
+          onClick={() => setActiveTab('home')}
         >
           <span className="mm-brand-mark">//</span>
           SIH SPRINT

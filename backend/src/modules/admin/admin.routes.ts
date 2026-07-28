@@ -7,7 +7,7 @@ import { requireRole } from "../../middlewares/rbac.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { sendData } from "../../utils/apiResponse.js";
 import { HttpError } from "../../utils/httpError.js";
-import { emailAnnouncement } from "../../services/emailService.js";
+import { emailAnnouncement, emailTeamStatusChange } from "../../services/emailService.js";
 import {
   announcementsCollection,
   notificationsCollection,
@@ -75,6 +75,10 @@ adminRouter.patch(
   async (req, res, next) => {
     try {
       const { id } = req.params as { id: string };
+      let leaderEmail: string | null = null;
+      let teamName: string | null = null;
+      let reviewedStatus: "APPROVED" | "REJECTED" | null = null;
+      let feedback: string | null = null;
 
       await firestore.runTransaction(async (tx) => {
         const teamRef = teamsCollection.doc(id);
@@ -88,10 +92,15 @@ adminRouter.patch(
           throw new HttpError(409, ERROR_CODES.CONFLICT, "Only pending submitted teams can be reviewed.");
         }
 
+        leaderEmail = team.leaderEmail;
+        teamName = team.name;
+        reviewedStatus = req.body.status;
+        feedback = req.body.status === "REJECTED" ? req.body.feedback ?? null : null;
+
         const now = FieldValue.serverTimestamp();
         tx.update(teamRef, {
           status: req.body.status,
-          feedback: req.body.status === "REJECTED" ? req.body.feedback ?? null : null,
+          feedback,
           reviewedAt: now,
           updatedAt: now
         });
@@ -109,6 +118,10 @@ adminRouter.patch(
           createdAt: now
         });
       });
+
+      if (reviewedStatus === "APPROVED" && leaderEmail && teamName) {
+        void emailTeamStatusChange(leaderEmail, "APPROVED", teamName).catch(() => undefined);
+      }
 
       const updated = await hydrateTeam(teamFromSnap(await teamsCollection.doc(id).get())!);
       sendData(res, publicTeam(updated));

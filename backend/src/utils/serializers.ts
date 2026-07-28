@@ -1,4 +1,11 @@
-import type { AnnouncementDoc, FirestoreDate, TeamDoc, TeamWithPeople, UserDoc } from "../types/models.js";
+import type {
+  AnnouncementDoc,
+  FirestoreDate,
+  ProblemStatementDoc,
+  TeamDoc,
+  TeamWithPeople,
+  UserDoc
+} from "../types/models.js";
 import type { TeamState } from "../config/constants.js";
 
 export function toIso(value: FirestoreDate) {
@@ -160,5 +167,15 @@ export function publicAnnouncement(announcement: AnnouncementDoc) {
     sendEmail: Boolean(announcement.sendEmail),
     emailSentAt: toIso(announcement.emailSentAt),
     createdAt: toIso(announcement.createdAt)
+  };
+}
+
+export function publicProblemStatement(ps: ProblemStatementDoc) {
+  return {
+    id: ps.id,
+    title: ps.title,
+    description: ps.description,
+    postedByEmail: ps.postedByEmail,
+    createdAt: toIso(ps.createdAt)
   };
 }

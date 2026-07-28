@@ -25,19 +25,24 @@ async function apiRequest(path, options = {}) {
 
 export const api = {
   getAdminTeams(state) {
-    const query = state && state !== "ALL" ? `?state=${state}` : "";
+    const query = state && state !== "ALL" ? `?state=${encodeURIComponent(state)}` : "";
     return apiRequest(`/admin/teams${query}`);
   },
   updateTeamStatus(teamId, body) {
-    return apiRequest(`/admin/teams/${teamId}/status`, {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/status`, {
       method: "PATCH",
       body: JSON.stringify(body)
     });
   },
   updateTeamScore(teamId, body) {
-    return apiRequest(`/admin/teams/${teamId}/score`, {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/score`, {
       method: "PATCH",
       body: JSON.stringify(body)
+    });
+  },
+  deleteTeam(teamId) {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}`, {
+      method: "DELETE"
     });
   },
   getUsers({ role, q } = {}) {
@@ -47,8 +52,10 @@ export const api = {
     const suffix = query.toString() ? `?${query}` : "";
     return apiRequest(`/admin/users${suffix}`);
   },
-  getIndividuals() {
-    return apiRequest("/admin/individuals");
+  deleteUser(email) {
+    return apiRequest(`/admin/users/${encodeURIComponent(email)}`, {
+      method: "DELETE"
+    });
   },
   getAnnouncements() {
     return apiRequest("/announcements");
@@ -59,8 +66,17 @@ export const api = {
       body: JSON.stringify(body)
     });
   },
-  deleteTeam(teamId) {
-    return apiRequest(`/admin/teams/${teamId}`, {
+  getProblemStatements() {
+    return apiRequest("/admin/problem-statements");
+  },
+  createProblemStatement(body) {
+    return apiRequest("/admin/problem-statements", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+  },
+  deleteProblemStatement(id) {
+    return apiRequest(`/admin/problem-statements/${encodeURIComponent(id)}`, {
       method: "DELETE"
     });
   }

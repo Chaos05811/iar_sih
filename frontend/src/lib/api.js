@@ -108,4 +108,10 @@ export const api = {
       { method: 'POST' }
     );
   },
+  /** Leader only — destroys the team and resets all members to INDIVIDUAL. */
+  leaveTeam(teamId) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}`, {
+      method: 'DELETE',
+    });
+  },
 };

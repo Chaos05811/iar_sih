@@ -1,556 +1,784 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api.js";
 
-const STATUS_OPTIONS = ["PENDING", "ALL", "APPROVED", "REJECTED", "DRAFT"];
-const ROLE_OPTIONS = ["ALL", "LEADER", "MEMBER", "INDIVIDUAL", "ADMIN"];
-const TABS = [
-  { id: "teams", label: "Teams" },
-  { id: "users", label: "Users" },
-  { id: "announcements", label: "Announcements" }
+const NAV = [
+  { id: "teams", label: "Teams", hint: "Review & decide" },
+  { id: "players", label: "Players", hint: "Directory" },
+  { id: "announcements", label: "Announcements", hint: "Broadcast" },
+  { id: "scores", label: "Scores", hint: "Ranked feed" },
+  { id: "problems", label: "Problem Statements", hint: "Challenges" }
 ];
 
-function StatusBadge({ state }) {
-  return <span className={`status-badge status-badge--${String(state || "draft").toLowerCase()}`}>{state}</span>;
-}
-
-function RoleBadge({ role }) {
-  return <span className={`role-badge role-badge--${String(role || "individual").toLowerCase()}`}>{role}</span>;
-}
-
-function EmptyState({ children }) {
-  return <div className="empty-state">{children}</div>;
-}
+const TEAM_FILTERS = ["PENDING", "APPROVED", "REJECTED", "DRAFT", "ALL"];
+const ROLE_FILTERS = ["ALL", "LEADER", "MEMBER", "INDIVIDUAL", "ADMIN"];
 
 function formatDate(value) {
   if (!value) return "—";
   try {
     return new Date(value).toLocaleString();
   } catch {
-    return value;
+    return String(value);
   }
 }
 
+function StatusBadge({ state }) {
+  return (
+    <span className={`ap-badge ap-badge--${String(state || "draft").toLowerCase()}`}>
+      {state || "DRAFT"}
+    </span>
+  );
+}
+
+function RoleBadge({ role }) {
+  return (
+    <span className={`ap-badge ap-badge--role-${String(role || "individual").toLowerCase()}`}>
+      {role}
+    </span>
+  );
+}
+
+function Empty({ children }) {
+  return <div className="ap-empty">{children}</div>;
+}
+
 export default function AdminPanel() {
-  const [tab, setTab] = useState("teams");
-  const [statusFilter, setStatusFilter] = useState("PENDING");
+  const [section, setSection] = useState("teams");
+  const [teamFilter, setTeamFilter] = useState("PENDING");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [userQuery, setUserQuery] = useState("");
   const [teams, setTeams] = useState([]);
+  const [approvedTeams, setApprovedTeams] = useState([]);
   const [users, setUsers] = useState([]);
-  const [selectedTeamId, setSelectedTeamId] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
+  const [problems, setProblems] = useState([]);
+  const [selectedTeamId, setSelectedTeamId] = useState(null);
+  const [rejectMode, setRejectMode] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [teamScore, setTeamScore] = useState("0");
-  const [announcementForm, setAnnouncementForm] = useState({ title: "", body: "", sendEmail: false });
+  const [scoreDrafts, setScoreDrafts] = useState({});
+  const [announcementForm, setAnnouncementForm] = useState({
+    title: "",
+    body: "",
+    sendEmail: false
+  });
+  const [problemForm, setProblemForm] = useState({ title: "", description: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const selectedTeam = useMemo(
-    () => teams.find((team) => team.id === selectedTeamId) ?? teams[0] ?? null,
+    () => teams.find((t) => t.id === selectedTeamId) ?? teams[0] ?? null,
     [selectedTeamId, teams]
   );
 
-  async function loadDashboard(nextStatus = statusFilter, nextRole = roleFilter, nextQuery = userQuery) {
-    setLoading(true);
-    setError("");
-    try {
-      const [teamData, userData, announcementData] = await Promise.all([
-        api.getAdminTeams(nextStatus),
-        api.getUsers({ role: nextRole, q: nextQuery }),
-        api.getAnnouncements()
-      ]);
-      setTeams(teamData);
-      setUsers(userData);
-      setAnnouncements(announcementData);
-      setSelectedTeamId((current) => {
-        if (teamData.some((team) => team.id === current)) return current;
-        return teamData[0]?.id ?? null;
-      });
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const pendingCount = useMemo(
+    () => teams.filter((t) => t.state === "PENDING").length,
+    [teams]
+  );
+
+  const loadCore = useCallback(
+    async (overrides = {}) => {
+      const nextTeamFilter = overrides.teamFilter ?? teamFilter;
+      const nextRoleFilter = overrides.roleFilter ?? roleFilter;
+      const nextQuery = overrides.userQuery !== undefined ? overrides.userQuery : userQuery;
+
+      setLoading(true);
+      setError("");
+      try {
+        const [teamData, approved, userData, news, ps] = await Promise.all([
+          api.getAdminTeams(nextTeamFilter),
+          api.getAdminTeams("APPROVED"),
+          api.getUsers({ role: nextRoleFilter, q: nextQuery }),
+          api.getAnnouncements(),
+          api.getProblemStatements()
+        ]);
+        setTeams(teamData);
+        setApprovedTeams(approved);
+        setUsers(userData);
+        setAnnouncements(news);
+        setProblems(ps);
+        setSelectedTeamId((current) => {
+          if (teamData.some((t) => t.id === current)) return current;
+          return teamData[0]?.id ?? null;
+        });
+        setScoreDrafts((prev) => {
+          const next = { ...prev };
+          approved.forEach((t) => {
+            if (next[t.id] === undefined) next[t.id] = String(t.score ?? 0);
+          });
+          return next;
+        });
+      } catch (err) {
+        setError(err.message || "Failed to load admin data.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [teamFilter, roleFilter, userQuery]
+  );
 
   useEffect(() => {
-    loadDashboard();
-  }, []);
+    loadCore();
+    // Reload when team/role filters change — search is explicit via form submit
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamFilter, roleFilter]);
 
   useEffect(() => {
-    setTeamScore(String(selectedTeam?.score ?? 0));
-  }, [selectedTeam?.id, selectedTeam?.score]);
+    setRejectMode(false);
+    setFeedback("");
+  }, [selectedTeamId]);
 
-  async function handleStatusChange(nextStatus) {
-    setStatusFilter(nextStatus);
-    await loadDashboard(nextStatus, roleFilter, userQuery);
-  }
-
-  async function handleRoleChange(nextRole) {
-    setRoleFilter(nextRole);
-    await loadDashboard(statusFilter, nextRole, userQuery);
-  }
-
-  async function handleUserSearch(event) {
-    event.preventDefault();
-    await loadDashboard(statusFilter, roleFilter, userQuery);
-  }
-
-  async function reviewTeam(status) {
-    if (!selectedTeam) return;
-
+  async function flash(fn) {
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      const updated = await api.updateTeamStatus(selectedTeam.id, {
-        status,
-        feedback: status === "REJECTED" ? feedback || null : null
-      });
-      setFeedback("");
-      setNotice(`Team ${updated.name} marked ${updated.state}.`);
-      setStatusFilter(updated.state);
-      await loadDashboard(updated.state, roleFilter, userQuery);
-      setSelectedTeamId(updated.id);
-    } catch (requestError) {
-      setError(requestError.message);
+      await fn();
+    } catch (err) {
+      setError(err.message || "Action failed.");
     } finally {
       setSaving(false);
     }
   }
 
-  async function saveTeamScore() {
-    if (!selectedTeam) return;
+  async function approveTeam(team) {
+    if (!team || team.state !== "PENDING") return;
+    await flash(async () => {
+      const updated = await api.updateTeamStatus(team.id, { status: "APPROVED" });
+      setNotice(`${updated.name} approved.`);
+      setTeamFilter("APPROVED");
+      await loadCore({ teamFilter: "APPROVED" });
+      setSelectedTeamId(updated.id);
+    });
+  }
 
-    const score = Number(teamScore);
-    if (!Number.isFinite(score) || score < 0) {
-      setError("Enter a valid score (0 or higher).");
+  async function rejectTeam(team) {
+    if (!team || team.state !== "PENDING") return;
+    const text = feedback.trim();
+    if (text.length < 5) {
+      setError("Feedback is required when rejecting (at least 5 characters).");
+      setRejectMode(true);
       return;
     }
-
-    setSaving(true);
-    setError("");
-    setNotice("");
-    try {
-      const updated = await api.updateTeamScore(selectedTeam.id, { score: Math.floor(score) });
-      setNotice(`Score updated for ${updated.name}: ${updated.scoreLabel}.`);
-      await loadDashboard(statusFilter, roleFilter, userQuery);
+    await flash(async () => {
+      const updated = await api.updateTeamStatus(team.id, {
+        status: "REJECTED",
+        feedback: text
+      });
+      setNotice(`${updated.name} rejected. Leader notified.`);
+      setFeedback("");
+      setRejectMode(false);
+      setTeamFilter("REJECTED");
+      await loadCore({ teamFilter: "REJECTED" });
       setSelectedTeamId(updated.id);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSaving(false);
+    });
+  }
+
+  async function saveScore(teamId) {
+    const raw = scoreDrafts[teamId];
+    const score = Number(raw);
+    if (!Number.isFinite(score) || score < 0) {
+      setError("Enter a valid score (0–9999).");
+      return;
     }
+    await flash(async () => {
+      const updated = await api.updateTeamScore(teamId, { score: Math.floor(score) });
+      setNotice(`Score set for ${updated.name}: ${updated.scoreLabel}.`);
+      await loadCore();
+    });
+  }
+
+  async function removeTeam(team) {
+    if (!team) return;
+    if (!window.confirm(`Delete team "${team.name}"? All members become lone wolves.`)) return;
+    await flash(async () => {
+      await api.deleteTeam(team.id);
+      setNotice(`Team ${team.name} deleted.`);
+      await loadCore();
+    });
+  }
+
+  async function removeUser(user) {
+    if (!user || user.role === "ADMIN") return;
+    if (
+      !window.confirm(
+        `Delete player "${user.name}" (${user.email})? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      await api.deleteUser(user.email);
+      setNotice(`Deleted ${user.name}.`);
+      await loadCore();
+    });
   }
 
   async function postAnnouncement(event) {
     event.preventDefault();
-    setSaving(true);
-    setError("");
-    setNotice("");
-    try {
+    await flash(async () => {
       const created = await api.postAnnouncement(announcementForm);
-      setAnnouncements((current) => [created, ...current]);
+      setAnnouncements((cur) => [created, ...cur]);
       setAnnouncementForm({ title: "", body: "", sendEmail: false });
-      setNotice(created.sendEmail ? "Announcement posted and emailed." : "Announcement posted.");
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSaving(false);
-    }
+      setNotice(
+        created.sendEmail
+          ? "Announcement posted, emailed, and pushed to all students."
+          : "Announcement posted and pushed to all students."
+      );
+    });
   }
 
-  async function deleteSelectedTeam() {
-    if (!selectedTeam) return;
-    const confirmed = window.confirm(`Delete team "${selectedTeam.name}"? This clears all members from the team.`);
-    if (!confirmed) return;
-
-    setSaving(true);
-    setError("");
-    setNotice("");
-    try {
-      await api.deleteTeam(selectedTeam.id);
-      setNotice(`Team ${selectedTeam.name} deleted.`);
-      await loadDashboard(statusFilter, roleFilter, userQuery);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSaving(false);
-    }
+  async function postProblem(event) {
+    event.preventDefault();
+    await flash(async () => {
+      const created = await api.createProblemStatement(problemForm);
+      setProblems((cur) => [created, ...cur]);
+      setProblemForm({ title: "", description: "" });
+      setNotice(`Problem statement "${created.title}" saved for Challenges.`);
+    });
   }
 
-  const pendingCount = teams.filter((team) => team.state === "PENDING").length;
+  async function removeProblem(ps) {
+    if (!window.confirm(`Delete problem statement "${ps.title}"?`)) return;
+    await flash(async () => {
+      await api.deleteProblemStatement(ps.id);
+      setProblems((cur) => cur.filter((p) => p.id !== ps.id));
+      setNotice("Problem statement removed.");
+    });
+  }
 
   return (
-    <main className="admin-shell">
-      <header className="admin-header">
-        <div>
-          <p className="eyebrow">IAR SIH CONTROL</p>
-          <h1>Admin Console</h1>
+    <div className="ap-shell">
+      <aside className="ap-nav">
+        <div className="ap-brand">
+          <span className="ap-brand-eyebrow">IAR SIH</span>
+          <h1>Admin</h1>
+          <p>Control console</p>
         </div>
-        <div className="header-metrics" aria-label="Dashboard summary">
-          <div>
-            <strong>{teams.length}</strong>
-            <span>Teams in view</span>
-          </div>
+
+        <nav className="ap-nav-list" aria-label="Admin sections">
+          {NAV.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`ap-nav-item${section === item.id ? " is-active" : ""}`}
+              onClick={() => setSection(item.id)}
+            >
+              <span className="ap-nav-label">{item.label}</span>
+              <span className="ap-nav-hint">{item.hint}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="ap-nav-meta">
           <div>
             <strong>{pendingCount}</strong>
-            <span>Pending review</span>
+            <span>Pending</span>
           </div>
           <div>
             <strong>{users.length}</strong>
-            <span>Users</span>
+            <span>Players</span>
           </div>
           <div>
-            <strong>{announcements.length}</strong>
-            <span>News</span>
+            <strong>{approvedTeams.length}</strong>
+            <span>Approved</span>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <nav className="admin-tabs" aria-label="Admin sections">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={tab === item.id ? "is-active" : ""}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
+      <main className="ap-main">
+        <header className="ap-topbar">
+          <div>
+            <p className="ap-eyebrow">// {NAV.find((n) => n.id === section)?.hint}</p>
+            <h2>{NAV.find((n) => n.id === section)?.label}</h2>
+          </div>
+          <button type="button" className="ap-btn ap-btn--ghost" onClick={loadCore} disabled={loading || saving}>
+            Refresh
           </button>
-        ))}
-      </nav>
+        </header>
 
-      {error && <div className="alert alert--error">{error}</div>}
-      {notice && <div className="alert alert--success">{notice}</div>}
+        {error && <div className="ap-alert ap-alert--error">{error}</div>}
+        {notice && <div className="ap-alert ap-alert--ok">{notice}</div>}
 
-      {tab === "teams" && (
-        <section className="dashboard-grid dashboard-grid--teams">
-          <section className="panel panel--wide">
-            <div className="panel-header">
-              <div>
-                <p className="eyebrow">Team Review</p>
-                <h2>Submitted & Draft Teams</h2>
+        {section === "teams" && (
+          <div className="ap-grid ap-grid--teams">
+            <section className="ap-panel">
+              <div className="ap-panel-head">
+                <h3>Squad queue</h3>
+                <div className="ap-chips">
+                  {TEAM_FILTERS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      className={`ap-chip${teamFilter === f ? " is-active" : ""}`}
+                      onClick={() => setTeamFilter(f)}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="segmented-control">
-                {STATUS_OPTIONS.map((status) => (
+
+              {loading ? (
+                <Empty>Loading teams…</Empty>
+              ) : teams.length === 0 ? (
+                <Empty>No teams in this filter.</Empty>
+              ) : (
+                <div className="ap-team-list">
+                  {teams.map((team) => (
+                    <button
+                      key={team.id}
+                      type="button"
+                      className={`ap-team-row${selectedTeam?.id === team.id ? " is-selected" : ""}`}
+                      onClick={() => setSelectedTeamId(team.id)}
+                    >
+                      <div>
+                        <strong>{team.name}</strong>
+                        <small>{team.teamCode}</small>
+                      </div>
+                      <div className="ap-team-row-meta">
+                        <span>
+                          {team.memberCount}/{team.maxSize}
+                        </span>
+                        <StatusBadge state={team.state} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="ap-panel ap-panel--detail">
+              {!selectedTeam ? (
+                <Empty>Select a team to review.</Empty>
+              ) : (
+                <>
+                  <div className="ap-detail-head">
+                    <div>
+                      <p className="ap-eyebrow">Team lead · {selectedTeam.leader?.email}</p>
+                      <h3>{selectedTeam.name}</h3>
+                      <p className="ap-muted">
+                        Code {selectedTeam.teamCode} · {selectedTeam.memberCount}/
+                        {selectedTeam.maxSize} members
+                      </p>
+                    </div>
+                    <StatusBadge state={selectedTeam.state} />
+                  </div>
+
+                  <div className="ap-roster">
+                    {(selectedTeam.members || []).map((m) => (
+                      <div key={m.id || m.email} className="ap-roster-item">
+                        <strong>{m.name}</strong>
+                        <span>
+                          {m.email}
+                          {m.role === "LEADER" || m.email === selectedTeam.leader?.email
+                            ? " · Lead"
+                            : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {selectedTeam.feedback && (
+                    <div className="ap-feedback-stored">
+                      <span className="ap-eyebrow">Stored feedback</span>
+                      <p>{selectedTeam.feedback}</p>
+                    </div>
+                  )}
+
+                  {selectedTeam.state === "PENDING" && (
+                    <div className="ap-actions-block">
+                      {!rejectMode ? (
+                        <div className="ap-btn-row">
+                          <button
+                            type="button"
+                            className="ap-btn ap-btn--cyan"
+                            disabled={saving}
+                            onClick={() => approveTeam(selectedTeam)}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="ap-btn ap-btn--danger"
+                            disabled={saving}
+                            onClick={() => setRejectMode(true)}
+                          >
+                            Disapprove
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="ap-reject-box">
+                          <label className="ap-field">
+                            <span>Feedback for team leader (required)</span>
+                            <textarea
+                              value={feedback}
+                              onChange={(e) => setFeedback(e.target.value)}
+                              placeholder="Explain what to fix before re-submitting…"
+                              rows={4}
+                            />
+                          </label>
+                          <div className="ap-btn-row">
+                            <button
+                              type="button"
+                              className="ap-btn ap-btn--danger"
+                              disabled={saving}
+                              onClick={() => rejectTeam(selectedTeam)}
+                            >
+                              Confirm reject
+                            </button>
+                            <button
+                              type="button"
+                              className="ap-btn ap-btn--ghost"
+                              disabled={saving}
+                              onClick={() => {
+                                setRejectMode(false);
+                                setFeedback("");
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedTeam.state === "APPROVED" && (
+                    <div className="ap-score-inline">
+                      <label className="ap-field">
+                        <span>Ranked score</span>
+                        <div className="ap-score-row">
+                          <input
+                            type="number"
+                            min={0}
+                            max={9999}
+                            value={scoreDrafts[selectedTeam.id] ?? String(selectedTeam.score ?? 0)}
+                            onChange={(e) =>
+                              setScoreDrafts((d) => ({ ...d, [selectedTeam.id]: e.target.value }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="ap-btn"
+                            disabled={saving}
+                            onClick={() => saveScore(selectedTeam.id)}
+                          >
+                            Save score
+                          </button>
+                        </div>
+                      </label>
+                    </div>
+                  )}
+
                   <button
-                    key={status}
                     type="button"
-                    className={statusFilter === status ? "is-active" : ""}
-                    onClick={() => handleStatusChange(status)}
+                    className="ap-btn ap-btn--ghost ap-btn--danger-text"
+                    disabled={saving}
+                    onClick={() => removeTeam(selectedTeam)}
                   >
-                    {status}
+                    Delete team
                   </button>
-                ))}
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
+        {section === "players" && (
+          <section className="ap-panel ap-panel--full">
+            <div className="ap-panel-head ap-panel-head--wrap">
+              <h3>Registered players</h3>
+              <div className="ap-toolbar">
+                <div className="ap-chips">
+                  {ROLE_FILTERS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={`ap-chip${roleFilter === r ? " is-active" : ""}`}
+                      onClick={() => setRoleFilter(r)}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  className="ap-search"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    loadCore();
+                  }}
+                >
+                  <input
+                    value={userQuery}
+                    onChange={(e) => setUserQuery(e.target.value)}
+                    placeholder="Search name, email, branch"
+                  />
+                  <button type="submit" className="ap-btn">
+                    Search
+                  </button>
+                </form>
               </div>
             </div>
 
             {loading ? (
-              <EmptyState>Loading teams...</EmptyState>
-            ) : teams.length === 0 ? (
-              <EmptyState>No teams match this filter.</EmptyState>
+              <Empty>Loading players…</Empty>
+            ) : users.length === 0 ? (
+              <Empty>No players match.</Empty>
             ) : (
-              <div className="team-table">
-                <div className="team-table__head">
-                  <span>Team</span>
-                  <span>Leader</span>
-                  <span>Members</span>
-                  <span>Status</span>
-                </div>
-                {teams.map((team) => (
-                  <button
-                    key={team.id}
-                    type="button"
-                    className={`team-row ${selectedTeam?.id === team.id ? "is-selected" : ""}`}
-                    onClick={() => setSelectedTeamId(team.id)}
-                  >
-                    <span>
-                      <strong>{team.name}</strong>
-                      <small>{team.teamCode}</small>
-                    </span>
-                    <span>{team.leader.name}</span>
-                    <span>
-                      {team.memberCount}/{team.maxSize}
-                    </span>
-                    <span>
-                      <StatusBadge state={team.state} />
-                    </span>
-                  </button>
-                ))}
+              <div className="ap-table-wrap">
+                <table className="ap-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Branch</th>
+                      <th>Sem</th>
+                      <th>Team</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((user) => (
+                      <tr key={user.email}>
+                        <td>
+                          <strong>{user.name}</strong>
+                        </td>
+                        <td>{user.email}</td>
+                        <td>
+                          <RoleBadge role={user.role} />
+                        </td>
+                        <td>{user.branch || user.dept || "—"}</td>
+                        <td>{user.sem ?? "—"}</td>
+                        <td>
+                          {user.teamName ? (
+                            <>
+                              <strong>{user.teamName}</strong>
+                              <small>{user.teamCode}</small>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          {user.role !== "ADMIN" && (
+                            <button
+                              type="button"
+                              className="ap-btn ap-btn--sm ap-btn--danger"
+                              disabled={saving}
+                              onClick={() => removeUser(user)}
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </section>
+        )}
 
-          <aside className="panel">
-            <div className="panel-header">
-              <div>
-                <p className="eyebrow">Decision</p>
-                <h2>Team Details</h2>
+        {section === "announcements" && (
+          <div className="ap-grid ap-grid--split">
+            <section className="ap-panel">
+              <div className="ap-panel-head">
+                <h3>Compose</h3>
               </div>
-            </div>
-
-            {!selectedTeam ? (
-              <EmptyState>Select a team to review.</EmptyState>
-            ) : (
-              <div className="detail-stack">
-                <div className="team-title-row">
-                  <div>
-                    <h3>{selectedTeam.name}</h3>
-                    <p>
-                      {selectedTeam.teamCode} · {selectedTeam.leader.email}
-                    </p>
-                  </div>
-                  <StatusBadge state={selectedTeam.state} />
-                </div>
-
-                <div className="member-list">
-                  {selectedTeam.members.map((member) => (
-                    <div key={member.id} className="member-pill">
-                      <strong>{member.name}</strong>
-                      <span>
-                        {member.email} · Sem {member.sem} · {member.branch || member.dept || "—"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {selectedTeam.feedback && (
-                  <div className="feedback-note">
-                    <span>Feedback</span>
-                    <p>{selectedTeam.feedback}</p>
-                  </div>
-                )}
-
-                <label className="field">
-                  <span>Team score</span>
-                  <div className="score-field-row">
-                    <input
-                      type="number"
-                      min="0"
-                      max="9999"
-                      value={teamScore}
-                      onChange={(event) => setTeamScore(event.target.value)}
-                      disabled={selectedTeam.state !== "APPROVED"}
-                    />
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={saving || selectedTeam.state !== "APPROVED"}
-                      onClick={saveTeamScore}
-                    >
-                      Save Score
-                    </button>
-                  </div>
-                </label>
-
-                <label className="field">
-                  <span>
-                    {selectedTeam.state === "REJECTED" ? "Stored rejection feedback" : "Rejection feedback optional"}
-                  </span>
-                  <textarea
-                    value={feedback}
-                    onChange={(event) => setFeedback(event.target.value)}
-                    placeholder={selectedTeam.feedback || "Share a reason or next step for the leader."}
-                    disabled={selectedTeam.state !== "PENDING"}
+              <form className="ap-form" onSubmit={postAnnouncement}>
+                <label className="ap-field">
+                  <span>Title</span>
+                  <input
+                    value={announcementForm.title}
+                    onChange={(e) =>
+                      setAnnouncementForm((f) => ({ ...f, title: e.target.value }))
+                    }
+                    placeholder="Sprint update"
+                    required
+                    minLength={3}
                   />
                 </label>
-
-                <div className="decision-actions">
-                  <button
-                    type="button"
-                    className="btn btn--accept"
-                    disabled={saving || selectedTeam.state !== "PENDING"}
-                    onClick={() => reviewTeam("APPROVED")}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--reject"
-                    disabled={saving || selectedTeam.state !== "PENDING"}
-                    onClick={() => reviewTeam("REJECTED")}
-                  >
-                    Reject
-                  </button>
-                </div>
-                <button type="button" className="btn btn--delete" disabled={saving} onClick={deleteSelectedTeam}>
-                  Delete Team
-                </button>
-              </div>
-            )}
-          </aside>
-        </section>
-      )}
-
-      {tab === "users" && (
-        <section className="panel panel--full">
-          <div className="panel-header panel-header--wrap">
-            <div>
-              <p className="eyebrow">Directory</p>
-              <h2>All Registered Users</h2>
-            </div>
-            <div className="users-toolbar">
-              <div className="segmented-control">
-                {ROLE_OPTIONS.map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    className={roleFilter === role ? "is-active" : ""}
-                    onClick={() => handleRoleChange(role)}
-                  >
-                    {role}
-                  </button>
-                ))}
-              </div>
-              <form className="search-form" onSubmit={handleUserSearch}>
-                <input
-                  value={userQuery}
-                  onChange={(event) => setUserQuery(event.target.value)}
-                  placeholder="Search name, email, branch"
-                />
-                <button type="submit" className="btn">
-                  Search
+                <label className="ap-field">
+                  <span>Body</span>
+                  <textarea
+                    value={announcementForm.body}
+                    onChange={(e) =>
+                      setAnnouncementForm((f) => ({ ...f, body: e.target.value }))
+                    }
+                    placeholder="Shared with every student as an in-app notification…"
+                    required
+                    minLength={5}
+                    rows={6}
+                  />
+                </label>
+                <label className="ap-check">
+                  <input
+                    type="checkbox"
+                    checked={announcementForm.sendEmail}
+                    onChange={(e) =>
+                      setAnnouncementForm((f) => ({ ...f, sendEmail: e.target.checked }))
+                    }
+                  />
+                  <span>Also email all students</span>
+                </label>
+                <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
+                  Post to all students
                 </button>
               </form>
-            </div>
+            </section>
+
+            <section className="ap-panel">
+              <div className="ap-panel-head">
+                <h3>Recent posts</h3>
+              </div>
+              <div className="ap-feed">
+                {announcements.length === 0 ? (
+                  <Empty>No announcements yet.</Empty>
+                ) : (
+                  announcements.map((a) => (
+                    <article key={a.id} className="ap-feed-card">
+                      <div className="ap-feed-meta">
+                        <strong>{a.title}</strong>
+                        <span>{formatDate(a.createdAt)}</span>
+                      </div>
+                      <p>{a.body}</p>
+                      <small>
+                        {a.postedByEmail}
+                        {a.sendEmail || a.emailSentAt ? " · Emailed" : " · In-app"}
+                      </small>
+                    </article>
+                  ))
+                )}
+              </div>
+            </section>
           </div>
+        )}
 
-          {loading ? (
-            <EmptyState>Loading users...</EmptyState>
-          ) : users.length === 0 ? (
-            <EmptyState>No users match this filter.</EmptyState>
-          ) : (
-            <div className="users-table-wrap">
-              <table className="users-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Branch</th>
-                    <th>Sem</th>
-                    <th>Phone</th>
-                    <th>Team</th>
-                    <th>Agent</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((user) => (
-                    <tr key={user.id}>
-                      <td>
-                        <strong>{user.name}</strong>
-                      </td>
-                      <td>{user.email}</td>
-                      <td>
-                        <RoleBadge role={user.role} />
-                      </td>
-                      <td>{user.branch || user.dept || "—"}</td>
-                      <td>{user.sem}</td>
-                      <td>{user.phone_no || "—"}</td>
-                      <td>
-                        {user.teamName ? (
-                          <>
-                            <strong>{user.teamName}</strong>
-                            <small>{user.teamCode}</small>
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td>{user.agentCardId ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-
-      {tab === "announcements" && (
-        <section className="dashboard-grid dashboard-grid--announcements">
-          <section className="panel">
-            <div className="panel-header">
+        {section === "scores" && (
+          <section className="ap-panel ap-panel--full">
+            <div className="ap-panel-head">
               <div>
-                <p className="eyebrow">Compose</p>
-                <h2>New Announcement</h2>
+                <h3>Approved teams</h3>
+                <p className="ap-muted">Scores appear on the student Ranked page.</p>
               </div>
             </div>
-            <form className="announcement-form" onSubmit={postAnnouncement}>
-              <label className="field">
-                <span>Title</span>
-                <input
-                  value={announcementForm.title}
-                  onChange={(event) =>
-                    setAnnouncementForm((current) => ({ ...current, title: event.target.value }))
-                  }
-                  placeholder="Registration update"
-                  required
-                />
-              </label>
-              <label className="field">
-                <span>Body</span>
-                <textarea
-                  value={announcementForm.body}
-                  onChange={(event) =>
-                    setAnnouncementForm((current) => ({ ...current, body: event.target.value }))
-                  }
-                  placeholder="Visible to all users..."
-                  required
-                />
-              </label>
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={announcementForm.sendEmail}
-                  onChange={(event) =>
-                    setAnnouncementForm((current) => ({ ...current, sendEmail: event.target.checked }))
-                  }
-                />
-                <span>Also send email to all registered users</span>
-              </label>
-              <button type="submit" className="btn" disabled={saving}>
-                Post Announcement
-              </button>
-            </form>
-          </section>
-
-          <section className="panel panel--wide">
-            <div className="panel-header">
-              <div>
-                <p className="eyebrow">News Feed</p>
-                <h2>Posted Announcements</h2>
-              </div>
-            </div>
-            <div className="announcement-list">
-              {announcements.length === 0 ? (
-                <EmptyState>No announcements yet.</EmptyState>
-              ) : (
-                announcements.map((announcement) => (
-                  <article key={announcement.id} className="announcement-card">
-                    <div className="announcement-card__meta">
-                      <strong>{announcement.title}</strong>
-                      <div className="announcement-card__tags">
-                        {announcement.sendEmail || announcement.emailSentAt ? (
-                          <span className="pill pill--email">Emailed</span>
-                        ) : (
-                          <span className="pill">In-app only</span>
-                        )}
-                        <span className="muted">{formatDate(announcement.createdAt)}</span>
+            {loading ? (
+              <Empty>Loading…</Empty>
+            ) : approvedTeams.length === 0 ? (
+              <Empty>No approved teams yet.</Empty>
+            ) : (
+              <div className="ap-score-grid">
+                {approvedTeams
+                  .slice()
+                  .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.name.localeCompare(b.name))
+                  .map((team) => (
+                    <div key={team.id} className="ap-score-card">
+                      <div>
+                        <strong>{team.name}</strong>
+                        <small>
+                          {team.teamCode} · {team.memberCount}/{team.maxSize} · Lead{" "}
+                          {team.leader?.name || team.leader?.email}
+                        </small>
+                      </div>
+                      <div className="ap-score-row">
+                        <input
+                          type="number"
+                          min={0}
+                          max={9999}
+                          value={scoreDrafts[team.id] ?? String(team.score ?? 0)}
+                          onChange={(e) =>
+                            setScoreDrafts((d) => ({ ...d, [team.id]: e.target.value }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="ap-btn"
+                          disabled={saving}
+                          onClick={() => saveScore(team.id)}
+                        >
+                          Save
+                        </button>
                       </div>
                     </div>
-                    <p>{announcement.body}</p>
-                    <small>Posted by {announcement.postedByEmail}</small>
-                  </article>
-                ))
-              )}
-            </div>
+                  ))}
+              </div>
+            )}
           </section>
-        </section>
-      )}
-    </main>
+        )}
+
+        {section === "problems" && (
+          <div className="ap-grid ap-grid--split">
+            <section className="ap-panel">
+              <div className="ap-panel-head">
+                <h3>Add problem statement</h3>
+                <p className="ap-muted">Stored for the Challenges screen.</p>
+              </div>
+              <form className="ap-form" onSubmit={postProblem}>
+                <label className="ap-field">
+                  <span>Title</span>
+                  <input
+                    value={problemForm.title}
+                    onChange={(e) => setProblemForm((f) => ({ ...f, title: e.target.value }))}
+                    placeholder="PS title"
+                    required
+                    minLength={3}
+                  />
+                </label>
+                <label className="ap-field">
+                  <span>Description</span>
+                  <textarea
+                    value={problemForm.description}
+                    onChange={(e) =>
+                      setProblemForm((f) => ({ ...f, description: e.target.value }))
+                    }
+                    placeholder="Full problem brief…"
+                    required
+                    minLength={10}
+                    rows={8}
+                  />
+                </label>
+                <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
+                  Save problem statement
+                </button>
+              </form>
+            </section>
+
+            <section className="ap-panel">
+              <div className="ap-panel-head">
+                <h3>Library</h3>
+              </div>
+              <div className="ap-feed">
+                {problems.length === 0 ? (
+                  <Empty>No problem statements yet.</Empty>
+                ) : (
+                  problems.map((ps) => (
+                    <article key={ps.id} className="ap-feed-card">
+                      <div className="ap-feed-meta">
+                        <strong>{ps.title}</strong>
+                        <button
+                          type="button"
+                          className="ap-btn ap-btn--sm ap-btn--danger"
+                          disabled={saving}
+                          onClick={() => removeProblem(ps)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                      <p>{ps.description}</p>
+                      <small>
+                        {ps.postedByEmail} · {formatDate(ps.createdAt)}
+                      </small>
+                    </article>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }

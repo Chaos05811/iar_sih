@@ -256,6 +256,26 @@ export default function MainMenu() {
     setActiveTab('squad');
   }
 
+  function handleLeftSquad() {
+    const cached = readCachedProfile();
+    if (cached) {
+      const next = cacheProfile({
+        ...cached,
+        name: cached.fullName || cached.name,
+        role: 'INDIVIDUAL',
+        teamId: null,
+      });
+      setProfile(next);
+    } else {
+      setProfile((prev) =>
+        prev ? { ...prev, role: 'INDIVIDUAL', teamId: null } : prev
+      );
+    }
+    saveMyTeam(null);
+    setTeamEpoch((n) => n + 1);
+    setSquadIntent(null);
+  }
+
   const activeIndex = NAV_ITEMS.findIndex((item) => item.id === activeTab);
   const leftNavItems = NAV_ITEMS.slice(0, activeIndex);
   const rightNavItems = NAV_ITEMS.slice(activeIndex + 1);
@@ -454,6 +474,7 @@ export default function MainMenu() {
                 initialIntent={squadIntent}
                 expectInSquad={inSquad}
                 onBack={() => setActiveTab('home')}
+                onLeftSquad={handleLeftSquad}
                 isNested
               />
             </div>

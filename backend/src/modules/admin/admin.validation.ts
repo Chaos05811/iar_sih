@@ -11,10 +11,23 @@ export const adminUsersQuerySchema = z.object({
   q: z.string().max(120).optional()
 });
 
-export const updateTeamStatusSchema = z.object({
-  status: z.enum(["APPROVED", "REJECTED"]),
-  feedback: z.string().max(500).optional().nullable()
-});
+export const updateTeamStatusSchema = z
+  .object({
+    status: z.enum(["APPROVED", "REJECTED"]),
+    feedback: z.string().max(500).optional().nullable()
+  })
+  .superRefine((data, ctx) => {
+    if (data.status === "REJECTED") {
+      const feedback = String(data.feedback || "").trim();
+      if (feedback.length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Feedback is required when rejecting a team (at least 5 characters).",
+          path: ["feedback"]
+        });
+      }
+    }
+  });
 
 export const updateTeamScoreSchema = z.object({
   score: z.number().int().min(0).max(9999)
@@ -26,10 +39,23 @@ export const announcementSchema = z.object({
   sendEmail: z.boolean().optional().default(false)
 });
 
+export const problemStatementSchema = z.object({
+  title: z.string().min(3).max(160),
+  description: z.string().min(10).max(5000)
+});
+
 export const adminTeamParamsSchema = z.object({
   id: z.string().min(1)
 });
 
 export const adminTeamIdParamsSchema = z.object({
   teamId: z.string().min(1)
+});
+
+export const adminUserEmailParamsSchema = z.object({
+  email: z.string().email()
+});
+
+export const adminProblemStatementIdParamsSchema = z.object({
+  id: z.string().min(1)
 });

@@ -380,7 +380,25 @@ export async function submitTeamForApproval() {
   }
 }
 
-export function leaveTeam() {
+/** Clear local squad cache only (no API). */
+export function clearLocalTeam() {
   persistMyTeam(null);
   cache.team = null;
+}
+
+/**
+ * Leader leaves and destroys the team. All members become INDIVIDUAL.
+ * Clears local cache on success.
+ */
+export async function leaveTeam(teamId) {
+  const id = teamId || loadMyTeam()?.teamId || cache.team?.id;
+  if (!id) return { ok: false, error: 'No team to leave.' };
+  try {
+    await api.leaveTeam(id);
+    persistMyTeam(null);
+    cache.team = null;
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
 }

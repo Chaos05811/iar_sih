@@ -65,6 +65,14 @@ export type AnnouncementDoc = {
   createdAt?: FirestoreDate;
 };
 
+export type ProblemStatementDoc = {
+  id: string;
+  title: string;
+  description: string;
+  postedByEmail: string;
+  createdAt?: FirestoreDate;
+};
+
 export type AgentLockDoc = {
   email: string;
   claimedAt?: FirestoreDate;

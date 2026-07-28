@@ -10,6 +10,7 @@ import { adminRouter } from "./modules/admin/admin.routes.js";
 import { agentsRouter } from "./modules/agents/agents.routes.js";
 import { announcementsRouter } from "./modules/announcements/announcements.routes.js";
 import { openworldRouter } from "./modules/openworld/openworld.routes.js";
+import { problemStatementsRouter } from "./modules/problemStatements/problemStatements.routes.js";
 import { profileRouter } from "./modules/profile/profile.routes.js";
 import { teamsRouter } from "./modules/teams/teams.routes.js";
 
@@ -42,6 +43,7 @@ app.use(agentsRouter);
 app.use(teamsRouter);
 app.use(openworldRouter);
 app.use(announcementsRouter);
+app.use(problemStatementsRouter);
 app.use(adminRouter);
 
 app.use(notFoundMiddleware);

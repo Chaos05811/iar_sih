@@ -34,7 +34,7 @@ import {
   pushSquadToTeam,
   pushSquadToUser
 } from "../../realtime/broadcast.js";
-import { seedTeamCache } from "../../realtime/snapshots.js";
+import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
 import type { TeamDoc, TeamRequestDoc, UserDoc } from "../../types/models.js";
 import {
   createTeamSchema,
@@ -652,6 +652,91 @@ teamsRouter.post(
         void pushLiveBundle([targetEmail, ...bag.team.memberEmails]);
       }
       sendData(res, { teamId, memberEmail: targetEmail, kicked: true });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/** Leader leaves → team is destroyed; every member becomes INDIVIDUAL (lone wolf). */
+teamsRouter.delete(
+  "/teams/:teamId",
+  writeRateLimit,
+  validate({ params: teamIdParamSchema }),
+  async (req, res, next) => {
+    try {
+      const leader = req.currentUser!;
+      const { teamId } = req.params as { teamId: string };
+      let deletedTeamName = "";
+      let notifyEmails: string[] = [];
+
+      await firestore.runTransaction(async (tx) => {
+        if (leader.role !== "LEADER" || leader.teamId !== teamId) {
+          throw new HttpError(403, ERROR_CODES.FORBIDDEN, "Only the team leader can leave and destroy the team.");
+        }
+
+        const teamRef = teamsCollection.doc(teamId);
+        const team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        if (team.leaderEmail !== leader.email) {
+          throw new HttpError(403, ERROR_CODES.FORBIDDEN, "You can only destroy your own team.");
+        }
+
+        deletedTeamName = team.name;
+        notifyEmails = [...new Set([...team.memberEmails, team.leaderEmail])];
+        const codeRef = teamCodesCollection.doc(team.teamCode);
+        const memberRefs = notifyEmails.map((email) => usersCollection.doc(email));
+        const memberSnaps = await Promise.all(memberRefs.map((ref) => tx.get(ref)));
+        const pendingRequests = await tx.get(
+          teamRequestsCollection.where("teamId", "==", teamId).where("status", "==", "PENDING")
+        );
+        const now = FieldValue.serverTimestamp();
+
+        pendingRequests.docs.forEach((requestSnap) => {
+          const fromEmail = String(requestSnap.data()?.fromEmail || "").toLowerCase();
+          if (fromEmail) notifyEmails.push(fromEmail);
+        });
+
+        tx.delete(teamRef);
+        tx.delete(codeRef);
+
+        memberSnaps.forEach((memberSnap) => {
+          const member = userFromSnap(memberSnap);
+          if (!member) return;
+          tx.update(memberSnap.ref, {
+            role: "INDIVIDUAL",
+            teamId: null,
+            updatedAt: now
+          });
+          tx.create(notificationsCollection.doc(), {
+            toEmail: member.email,
+            type: "TEAM_DELETED",
+            payload: {
+              teamId,
+              teamName: team.name,
+              reason: "LEADER_LEFT"
+            },
+            read: false,
+            createdAt: now
+          });
+        });
+
+        pendingRequests.docs.forEach((requestSnap) => {
+          tx.update(requestSnap.ref, {
+            status: "CANCELLED",
+            updatedAt: now
+          });
+        });
+      });
+
+      notifyEmails = [...new Set(notifyEmails.map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
+      invalidateUsers(notifyEmails);
+      invalidateSquadCache(notifyEmails, [teamId]);
+      bustDirectory();
+      void pushLiveBundle(notifyEmails);
+      sendData(res, { id: teamId, name: deletedTeamName, deleted: true });
     } catch (error) {
       next(error);
     }

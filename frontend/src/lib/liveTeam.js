@@ -436,6 +436,7 @@ export function subscribeNotifications(email, onChange, onError) {
 function notifTag(type) {
   if (String(type || '').startsWith('JOIN')) return 'Squad';
   if (String(type || '').startsWith('TEAM')) return 'Team';
+  if (type === 'ANNOUNCEMENT') return 'News';
   return 'System';
 }
 
@@ -450,9 +451,11 @@ function notifTitle(type, payload = {}) {
     case 'TEAM_STATUS':
       return `Team ${payload.status || 'updated'}`;
     case 'TEAM_DELETED':
-      return 'Team deleted';
+      return 'Team disbanded';
     case 'TEAM_KICKED':
       return 'Removed from squad';
+    case 'ANNOUNCEMENT':
+      return payload.title || 'Announcement';
     default:
       return 'Notification';
   }
@@ -469,9 +472,13 @@ function notifBody(type, payload = {}) {
     case 'TEAM_STATUS':
       return payload.feedback || `Status is now ${payload.status || 'updated'}.`;
     case 'TEAM_DELETED':
-      return `${payload.teamName || 'Your team'} was removed by an admin.`;
+      return payload.reason === 'LEADER_LEFT'
+        ? `${payload.teamName || 'Your team'} was disbanded. You are a lone wolf again.`
+        : `${payload.teamName || 'Your team'} was removed. You are a lone wolf again.`;
     case 'TEAM_KICKED':
       return `You were removed from ${payload.teamName || 'the squad'}.`;
+    case 'ANNOUNCEMENT':
+      return payload.body || 'Open notifications for details.';
     default:
       return 'Open Squad for details.';
   }

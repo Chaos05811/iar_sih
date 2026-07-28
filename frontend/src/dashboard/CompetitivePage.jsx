@@ -14,8 +14,10 @@ import {
   submitTeamForApproval,
   updateTeamName,
   kickMember,
+  leaveTeam,
 } from './teamStore';
 import { approvalStateFromTeamState } from '../lib/teamStatus';
+import { cacheProfile, readCachedProfile } from '../lib/authSession';
 
 const SQUAD_SIZE = 6;
 /** Fill center-out: two mid giants first, then neighbors, then outer wings */
@@ -152,6 +154,16 @@ function PencilIcon() {
   );
 }
 
+function LeaveTeamIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 7V5a1 1 0 0 1 1-1h8v16h-8a1 1 0 0 1-1-1v-2" />
+      <path d="M15 12H3" />
+      <path d="M6 9l-3 3 3 3" />
+    </svg>
+  );
+}
+
 function resolvePhase(initialIntent, myTeam, expectInSquad = false) {
   if (myTeam?.status === 'pending') return 'waiting';
   if (myTeam?.status === 'active') return 'roster';
@@ -176,6 +188,7 @@ export default function CompetitivePage({
   /** True when profile says LEADER/MEMBER — skip Create/Join flash while live data arrives */
   expectInSquad = false,
   onBack = () => {},
+  onLeftSquad = () => {},
   isNested = false,
 }) {
   const agentMeta = useMemo(
@@ -220,6 +233,7 @@ export default function CompetitivePage({
     const my = loadMyTeam();
     return my?.approvalState || approvalStateFromTeamState(my?.state) || 'idle';
   });
+  const [leaving, setLeaving] = useState(false);
   const pendingTimers = useRef({});
   const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
 
@@ -446,6 +460,40 @@ export default function CompetitivePage({
     if (result.myTeam) saveMyTeam(result.myTeam);
     setApprovalState('waiting');
     if (result.team) setTeamSnapshot(result.team);
+  }
+
+  async function handleLeaveTeam() {
+    if (!isLeader || leaving) return;
+    const teamId = myTeam?.teamId || teamSnapshot?.id;
+    if (!teamId) return;
+
+    setLeaving(true);
+    setFormError('');
+    const result = await leaveTeam(teamId);
+    setLeaving(false);
+    if (!result.ok) {
+      setFormError(result.error || 'Could not leave team.');
+      return;
+    }
+
+    const cached = readCachedProfile();
+    if (cached) {
+      cacheProfile({
+        ...cached,
+        name: cached.fullName || cached.name,
+        role: 'INDIVIDUAL',
+        teamId: null,
+      });
+    }
+    onLeftSquad();
+
+    setMyTeam(null);
+    setTeamSnapshot(null);
+    setCreatedCode('');
+    setCreatedName('');
+    setApprovalState('idle');
+    setSlots(Array.from({ length: SQUAD_SIZE }, emptySlot));
+    setPhase('create');
   }
 
   async function handleCopyCode() {
@@ -883,10 +931,23 @@ export default function CompetitivePage({
 
       {isLeader && (
         <footer className="cq-actionbar">
-          <div className="cq-dots">
-            {slots.map((slot, idx) => (
-              <span key={idx} className={`dot dot--${slot.status}`} />
-            ))}
+          <div className="cq-actionbar-left">
+            <button
+              type="button"
+              className="cq-leave-btn"
+              onClick={handleLeaveTeam}
+              disabled={leaving}
+              title="Leave team and disband squad"
+              aria-label="Leave team"
+            >
+              <LeaveTeamIcon />
+              <span>{leaving ? '…' : 'Leave Team'}</span>
+            </button>
+            <div className="cq-dots">
+              {slots.map((slot, idx) => (
+                <span key={idx} className={`dot dot--${slot.status}`} />
+              ))}
+            </div>
           </div>
 
           {squadFull && (

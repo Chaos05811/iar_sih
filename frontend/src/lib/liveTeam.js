@@ -7,6 +7,32 @@ let socket = null;
 let connectPromise = null;
 const squadListeners = new Map(); // email -> Set<fn>
 const notifListeners = new Map(); // email -> Set<fn>
+/** Last squad payload per email — instant paint on re-subscribe without round-trip */
+const lastSquadByEmail = new Map();
+const lastNotifs = { items: null };
+const LAST_SQUAD_KEY = 'sihLastSquad';
+
+function readPersistedSquad(email) {
+  try {
+    const raw = localStorage.getItem(LAST_SQUAD_KEY);
+    if (!raw) return null;
+    const payload = JSON.parse(raw);
+    if (payload?.me?.email && payload.me.email === email) return payload;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function persistSquad(payload) {
+  try {
+    if (payload?.me?.email) {
+      localStorage.setItem(LAST_SQUAD_KEY, JSON.stringify(payload));
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 function addListener(map, email, fn) {
   const key = String(email).trim().toLowerCase();
@@ -35,10 +61,6 @@ function emitTo(map, email, payload) {
 
 async function authPayload() {
   const user = auth.currentUser;
-  if (user) {
-    return { token: await user.getIdToken() };
-  }
-  // Dev bypass when AUTH_BYPASS_ENABLED and no Firebase session
   const cached = (() => {
     try {
       return JSON.parse(localStorage.getItem('sihProfile') || 'null');
@@ -46,8 +68,17 @@ async function authPayload() {
       return null;
     }
   })();
+
+  const hints = {};
+  if (cached?.teamId) hints.teamIdHint = cached.teamId;
+  if (cached?.role) hints.roleHint = cached.role;
+  if (cached?.fullName || cached?.name) hints.nameHint = cached.fullName || cached.name;
+
+  if (user) {
+    return { token: await user.getIdToken(), ...hints };
+  }
   if (cached?.email) {
-    return { devEmail: cached.email };
+    return { devEmail: cached.email, ...hints };
   }
   return {};
 }
@@ -78,15 +109,15 @@ export async function ensureLiveSocket() {
 
       socket.on('squad:update', (payload) => {
         const email = payload?.me?.email;
-        if (email) emitTo(squadListeners, email, payload);
-        // Also fan-out to all subscribed emails that might be this connection's user
-        squadListeners.forEach((_set, key) => {
-          if (key !== email) return;
-        });
+        if (email) {
+          lastSquadByEmail.set(String(email).toLowerCase(), payload);
+          persistSquad(payload);
+          emitTo(squadListeners, email, payload);
+        }
       });
 
       socket.on('notifications:update', (items) => {
-        // Notifications are scoped to the authenticated socket user — notify all local subs
+        lastNotifs.items = items;
         notifListeners.forEach((set) => {
           set.forEach((fn) => {
             try {
@@ -266,17 +297,26 @@ export function subscribeSquadLive(email, onChange, onError) {
 
   const onPayload = (payload) => {
     if (cancelled) return;
-    // Only apply if this snapshot is for us (or has no me while pending edge cases)
     if (payload?.me?.email && payload.me.email !== normalized) return;
     onChange(mapSquadPayload(payload));
   };
+
+  // Instant: memory → localStorage (no wait for Firestore RTT)
+  const cached = lastSquadByEmail.get(normalized) || readPersistedSquad(normalized);
+  if (cached) {
+    lastSquadByEmail.set(normalized, cached);
+    onPayload(cached);
+  }
 
   const remove = addListener(squadListeners, normalized, onPayload);
 
   ensureLiveSocket()
     .then((s) => {
       if (cancelled) return;
-      s.emit('squad:refresh');
+      // Only ask server if we have nothing cached yet
+      if (!lastSquadByEmail.has(normalized)) {
+        s.emit('squad:refresh');
+      }
     })
     .catch((err) => {
       if (!cancelled) onError?.(err);
@@ -305,12 +345,16 @@ export function subscribeNotifications(email, onChange, onError) {
     onChange(mapNotifications(items));
   };
 
+  if (lastNotifs.items) onPayload(lastNotifs.items);
+
   const remove = addListener(notifListeners, normalized, onPayload);
 
   ensureLiveSocket()
     .then((s) => {
       if (cancelled) return;
-      s.emit('squad:refresh');
+      if (!lastNotifs.items) {
+        s.emit('notifications:refresh');
+      }
     })
     .catch((err) => {
       if (!cancelled) onError?.(err);

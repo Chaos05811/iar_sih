@@ -1,5 +1,6 @@
 import type { DocumentSnapshot, QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import type { TeamDoc, TeamWithPeople, UserDoc } from "../types/models.js";
+import { firestore } from "../config/firestore.js";
 import { deriveTeamState } from "./serializers.js";
 import { teamsCollection, usersCollection } from "./firestoreRefs.js";
 
@@ -28,15 +29,25 @@ export function teamFromSnap(snapshot: DocumentSnapshot | QueryDocumentSnapshot)
     feedback: data.feedback ?? null,
     submittedAt: data.submittedAt ?? null,
     reviewedAt: data.reviewedAt ?? null,
-    memberEmails: data.memberEmails ?? []
+    memberEmails: data.memberEmails ?? [],
+    memberSummaries: data.memberSummaries
   };
 }
 
 export async function hydrateTeam(team: TeamDoc, tx?: Transaction): Promise<TeamWithPeople> {
-  const userRefs = Array.from(new Set([team.leaderEmail, ...team.memberEmails])).map((email) =>
-    usersCollection.doc(email)
-  );
-  const snaps = tx ? await Promise.all(userRefs.map((ref) => tx.get(ref))) : await Promise.all(userRefs.map((ref) => ref.get()));
+  const emails = Array.from(new Set([team.leaderEmail, ...team.memberEmails]));
+  const userRefs = emails.map((email) => usersCollection.doc(email));
+
+  let snaps: DocumentSnapshot[];
+  if (tx) {
+    snaps = await Promise.all(userRefs.map((ref) => tx.get(ref)));
+  } else if (userRefs.length) {
+    // Single batched round-trip instead of N parallel gets
+    snaps = await firestore.getAll(...userRefs);
+  } else {
+    snaps = [];
+  }
+
   const users = snaps.map(userFromSnap).filter((user): user is UserDoc => Boolean(user));
   const leader = users.find((user) => user.email === team.leaderEmail);
 

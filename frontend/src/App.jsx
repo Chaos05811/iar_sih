@@ -55,9 +55,9 @@ function AuthBoot({ children }) {
       // Unblock UI as soon as Auth knows the user; hydrate profile in background
       setReady(true);
       if (user) {
-        hydrateSession(user).then(() => {
-          ensureLiveSocket().catch((err) => console.warn('[ws]', err?.message || err));
-        });
+        // Do not wait for GET /me — open WebSocket immediately for fast squad
+        ensureLiveSocket().catch((err) => console.warn('[ws]', err?.message || err));
+        hydrateSession(user);
       } else {
         clearCachedSession();
       }

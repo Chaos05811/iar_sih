@@ -1,15 +1,42 @@
 import type { Server, Socket } from "socket.io";
 import { authenticateSocket, socketAuthError } from "./socketAuth.js";
 import { teamRoom, userRoom } from "./io.js";
-import { buildNotificationsSnapshot, buildSquadSnapshot } from "./snapshots.js";
+import {
+  buildBasicSquadSnapshot,
+  buildNotificationsSnapshot,
+  buildSquadSnapshot
+} from "./snapshots.js";
+import type { UserDoc } from "../types/models.js";
 
-async function sendInitial(socket: Socket, email: string) {
-  const [squad, notifications] = await Promise.all([
-    buildSquadSnapshot(email),
-    buildNotificationsSnapshot(email)
-  ]);
-  socket.emit("squad:update", squad);
-  socket.emit("notifications:update", notifications);
+/**
+ * Fast path: emit basic squad (team doc / denormalized members) immediately.
+ * Then enrich with full member profiles. Notifications are deferred — not needed for roster.
+ */
+async function sendInitial(socket: Socket, email: string, knownUser?: UserDoc | null) {
+  const started = Date.now();
+  try {
+    const basic = await buildBasicSquadSnapshot(email, knownUser);
+    socket.emit("squad:update", basic);
+    console.log(`[ws] squad:basic ${email} ${Date.now() - started}ms partial=${Boolean(basic.partial)}`);
+  } catch (error) {
+    console.warn("[ws] basic squad failed", email, error instanceof Error ? error.message : error);
+  }
+
+  try {
+    const full = await buildSquadSnapshot(email, knownUser);
+    socket.emit("squad:update", full);
+    console.log(`[ws] squad:full ${email} ${Date.now() - started}ms`);
+  } catch (error) {
+    console.warn("[ws] full squad failed", email, error instanceof Error ? error.message : error);
+  }
+
+  // Notifications after roster — never block squad paint
+  try {
+    const notifications = await buildNotificationsSnapshot(email);
+    socket.emit("notifications:update", notifications);
+  } catch (error) {
+    console.warn("[ws] notifications failed", email, error instanceof Error ? error.message : error);
+  }
 }
 
 export function attachRealtimeHandlers(io: Server) {
@@ -38,12 +65,21 @@ export function attachRealtimeHandlers(io: Server) {
       socket.join(teamRoom(teamId));
     }
 
-    console.log(`[ws] connected ${email} sid=${socket.id}`);
+    console.log(`[ws] connected ${email} sid=${socket.id} teamId=${teamId || "-"}`);
 
-    void sendInitial(socket, email);
+    void sendInitial(socket, email, socket.data.user ?? null);
 
     socket.on("squad:refresh", () => {
-      void sendInitial(socket, email);
+      void sendInitial(socket, email, socket.data.user ?? null);
+    });
+
+    socket.on("notifications:refresh", async () => {
+      try {
+        const notifications = await buildNotificationsSnapshot(email);
+        socket.emit("notifications:update", notifications);
+      } catch (error) {
+        console.warn("[ws] notifications:refresh failed", error);
+      }
     });
 
     socket.on("disconnect", (reason) => {

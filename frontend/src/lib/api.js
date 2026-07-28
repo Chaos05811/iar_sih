@@ -93,4 +93,7 @@ export const api = {
   getTeamJoinRequests(teamId) {
     return apiRequest(`/teams/${encodeURIComponent(teamId)}/requests`);
   },
+  getOpenworld() {
+    return apiRequest('/openworld');
+  },
 };

@@ -8,8 +8,10 @@ type MailPayload = {
   html?: string;
 };
 
+let smtpDisabled = false;
+
 function createTransport() {
-  if (!env.SMTP_USER || !env.SMTP_PASS) {
+  if (smtpDisabled || !env.SMTP_USER || !env.SMTP_PASS) {
     return null;
   }
   return nodemailer.createTransport({
@@ -21,22 +23,35 @@ function createTransport() {
   });
 }
 
+/**
+ * Never throws — bad SMTP must not crash the API process.
+ */
 export async function sendMail(payload: MailPayload) {
   const transport = createTransport();
   if (!transport) {
-    console.warn("[email] SMTP not configured; skipped send:", payload.subject, "→", payload.to);
+    console.warn("[email] SMTP not configured/disabled; skipped:", payload.subject, "→", payload.to);
     return { skipped: true as const };
   }
 
-  await transport.sendMail({
-    from: `"SIH Sprint 2026" <${env.SMTP_USER}>`,
-    to: payload.to,
-    subject: payload.subject,
-    text: payload.text,
-    html: payload.html ?? `<pre style="font-family:sans-serif">${payload.text}</pre>`
-  });
-
-  return { skipped: false as const };
+  try {
+    await transport.sendMail({
+      from: `"SIH Sprint 2026" <${env.SMTP_USER}>`,
+      to: payload.to,
+      subject: payload.subject,
+      text: payload.text,
+      html: payload.html ?? `<pre style="font-family:sans-serif">${payload.text}</pre>`
+    });
+    return { skipped: false as const };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn("[email] send failed (non-fatal):", message);
+    // Bad credentials will keep failing — stop retrying until process restart / env fix
+    if (message.includes("Invalid login") || message.includes("BadCredentials") || message.includes("EAUTH")) {
+      smtpDisabled = true;
+      console.warn("[email] SMTP auth failed — disabling further sends this process");
+    }
+    return { skipped: true as const, error: message };
+  }
 }
 
 export async function emailJoinRequest(toLeader: string, requesterName: string, teamName: string, teamCode: string) {
@@ -67,10 +82,10 @@ export async function emailJoinDecision(
 export async function emailAnnouncement(toEmails: string[], title: string, body: string) {
   if (!toEmails.length) return { skipped: true as const, count: 0 };
   const unique = Array.from(new Set(toEmails.map((email) => email.trim().toLowerCase()).filter(Boolean)));
-  await sendMail({
+  const result = await sendMail({
     to: unique,
     subject: `[SIH Sprint] ${title}`,
     text: body
   });
-  return { skipped: false as const, count: unique.length };
+  return { skipped: Boolean(result.skipped), count: unique.length };
 }

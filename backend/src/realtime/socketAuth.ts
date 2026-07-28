@@ -12,10 +12,41 @@ export type SocketAuthData = {
   user: UserDoc | null;
 };
 
+function hintUser(
+  email: string,
+  firebaseUid: string,
+  teamIdHint: string | null,
+  roleHint: string | null,
+  nameHint: string | null
+): UserDoc | null {
+  if (!teamIdHint && !nameHint) return null;
+  return {
+    id: email,
+    email,
+    firebaseUid,
+    name: nameHint || email,
+    sem: 0,
+    branch: "",
+    gender: "",
+    phone_no: "",
+    agentCardId: null,
+    role: (roleHint as UserDoc["role"]) || (teamIdHint ? "MEMBER" : "INDIVIDUAL"),
+    teamId: teamIdHint
+  };
+}
+
 export async function authenticateSocket(socket: Socket): Promise<SocketAuthData> {
   const token = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
   const bypassEmail =
     typeof socket.handshake.auth?.devEmail === "string" ? socket.handshake.auth.devEmail : "";
+  const teamIdHint =
+    typeof socket.handshake.auth?.teamIdHint === "string" && socket.handshake.auth.teamIdHint
+      ? String(socket.handshake.auth.teamIdHint)
+      : null;
+  const roleHint =
+    typeof socket.handshake.auth?.roleHint === "string" ? socket.handshake.auth.roleHint : null;
+  const nameHint =
+    typeof socket.handshake.auth?.nameHint === "string" ? socket.handshake.auth.nameHint : null;
 
   let email = "";
   let firebaseUid = "";
@@ -36,6 +67,21 @@ export async function authenticateSocket(socket: Socket): Promise<SocketAuthData
 
   if (!isAllowedIarEmail(email)) {
     throw new Error(IAR_EMAIL_ERROR);
+  }
+
+  // Fast path: client profile cache already has teamId — skip user doc read for connect
+  if (teamIdHint) {
+    const user = hintUser(email, firebaseUid, teamIdHint, roleHint, nameHint);
+    // Refresh real user in background for full snapshot accuracy
+    void usersCollection
+      .doc(email)
+      .get()
+      .then((snap) => {
+        const live = userFromSnap(snap);
+        if (live) socket.data.user = live;
+      })
+      .catch(() => undefined);
+    return { email, firebaseUid, user };
   }
 
   const user = userFromSnap(await usersCollection.doc(email).get());

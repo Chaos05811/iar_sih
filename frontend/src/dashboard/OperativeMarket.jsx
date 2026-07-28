@@ -1,5 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import './operativemarket.css';
+import { api } from '../lib/api';
+import { readCachedProfile } from '../lib/authSession';
 
 /**
  * Card "tiers" purely drive the accent color on each card. Palette pulled
@@ -14,29 +16,7 @@ const TIERS = {
   ultra: { label: 'Ultra', color: '#ff3b54' },
 };
 
-/**
- * Mock directory — mix of solo operatives looking for a squad and
- * already-formed squads with open seats. Swap for a real API response;
- * every card just needs { id, name, subtitle, role, tier, status, open,
- * kind, gender }. `kind` ('solo' | 'squad') and `gender` (solo only) drive
- * the filter panel.
- */
-const MOCK_ENTRIES = [
-  { id: 'u1', name: 'Aarav Mehta', subtitle: 'aarav#0421', role: 'Full-Stack Dev', tier: 'ultra', status: 'Looking for Team', open: true, kind: 'solo', gender: 'male' },
-  { id: 'u2', name: 'Isha Kulkarni', subtitle: 'isha#1190', role: 'UI / UX Designer', tier: 'premium', status: 'Looking for Team', open: true, kind: 'solo', gender: 'female' },
-  { id: 't1', name: 'Nova Circuit', subtitle: 'Registered Squad', role: 'Needs: ML, Backend', tier: 'deluxe', status: '4/6 Slots Open', open: true, kind: 'squad' },
-  { id: 'u3', name: 'Rohan Deshmukh', subtitle: 'rohan#3387', role: 'ML / AI Engineer', tier: 'exclusive', status: 'Looking for Team', open: true, kind: 'solo', gender: 'male' },
-  { id: 'u4', name: 'Simran Kaur', subtitle: 'simran#7765', role: 'Backend Dev', tier: 'select', status: 'Looking for Team', open: true, kind: 'solo', gender: 'female' },
-  { id: 't2', name: 'Byte Runners', subtitle: 'Registered Squad', role: 'Needs: Frontend', tier: 'ultra', status: '5/6 Slots Open', open: true, kind: 'squad' },
-  { id: 'u5', name: 'Vivaan Shah', subtitle: 'vivaan#2290', role: 'DevOps Engineer', tier: 'premium', status: 'Looking for Team', open: true, kind: 'solo', gender: 'male' },
-  { id: 'u6', name: 'Ananya Rao', subtitle: 'ananya#5541', role: 'Data Scientist', tier: 'deluxe', status: 'Looking for Team', open: true, kind: 'solo', gender: 'female' },
-  { id: 't3', name: 'Quantum Forge', subtitle: 'Registered Squad', role: 'Needs: UI/UX, Product', tier: 'select', status: '3/6 Slots Open', open: true, kind: 'squad' },
-  { id: 'u7', name: 'Kabir Singh', subtitle: 'kabir#8802', role: 'Frontend Dev', tier: 'exclusive', status: 'Looking for Team', open: true, kind: 'solo', gender: 'male' },
-  { id: 'u8', name: 'Meera Iyer', subtitle: 'meera#4413', role: 'Product Manager', tier: 'premium', status: 'Looking for Team', open: true, kind: 'solo', gender: 'female' },
-  { id: 't4', name: 'Circuit Breakers', subtitle: 'Registered Squad', role: 'Needs: Data, DevOps', tier: 'ultra', status: '4/6 Slots Open', open: true, kind: 'squad' },
-  { id: 'u9', name: 'Devika Nair', subtitle: 'devika#6620', role: 'Cloud Engineer', tier: 'select', status: 'Looking for Team', open: true, kind: 'solo', gender: 'female' },
-  { id: 't5', name: 'Nightfall Devs', subtitle: 'Registered Squad', role: 'Needs: Full-Stack', tier: 'deluxe', status: '2/6 Slots Open', open: true, kind: 'squad' },
-];
+const TIER_KEYS = Object.keys(TIERS);
 
 const FILTERS = [
   { id: 'lone_wolf', label: 'Lone Wolf', test: (e) => e.kind === 'solo' },
@@ -45,12 +25,54 @@ const FILTERS = [
 ];
 
 function initialsOf(name) {
-  return name
+  return String(name || 'OP')
     .split(' ')
     .map((part) => part[0])
     .join('')
     .slice(0, 2)
     .toUpperCase();
+}
+
+function normalizeGender(gender) {
+  const g = String(gender || '').trim().toLowerCase();
+  if (g.startsWith('f')) return 'female';
+  if (g.startsWith('m')) return 'male';
+  return g || 'unknown';
+}
+
+function mapIndividual(user, index, selfEmail) {
+  const email = String(user.email || user.id || '').toLowerCase();
+  if (selfEmail && email === selfEmail) return null;
+  const branch = user.branch || user.dept || 'IAR';
+  const sem = user.sem != null ? `Sem ${user.sem}` : '';
+  return {
+    id: email || `solo-${index}`,
+    name: user.name || email || 'Operative',
+    subtitle: email,
+    role: [branch, sem].filter(Boolean).join(' · ') || 'Operative',
+    tier: TIER_KEYS[index % TIER_KEYS.length],
+    status: 'Looking for Team',
+    open: true,
+    kind: 'solo',
+    gender: normalizeGender(user.gender),
+  };
+}
+
+function mapVacantTeam(team, index) {
+  const max = team.maxSize || 6;
+  const count = team.memberCount ?? team.members?.length ?? 0;
+  const openSlots = Math.max(0, max - count);
+  if (openSlots <= 0) return null;
+  return {
+    id: team.id || `squad-${index}`,
+    name: team.name || 'Squad',
+    subtitle: team.teamCode ? `Code ${team.teamCode}` : 'Registered Squad',
+    role: `Lead: ${team.leader?.name || team.leader?.email || '—'}`,
+    tier: TIER_KEYS[index % TIER_KEYS.length],
+    status: `${count}/${max} Filled · ${openSlots} Open`,
+    open: true,
+    kind: 'squad',
+  };
 }
 
 function SearchIcon() {
@@ -88,19 +110,57 @@ function CheckIcon() {
 }
 
 /**
- * Open-world directory screen — every registered operative/squad shown as a
- * tiered card, styled to match the Competitive squad-builder screen, with a
- * "Send Request" button pinned to the top corner of each card and a filter
- * panel (Lone Wolf / Vacant Squads / Female Lone Wolf) in place of shuffle.
+ * Open-world directory — live INDIVIDUAL users (+ vacant squads), styled to
+ * match the Competitive squad-builder screen.
  */
 export default function OperativeMarket() {
-  const [entries] = useState(MOCK_ENTRIES);
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [sentIds, setSentIds] = useState(() => new Set());
   const [activeFilter, setActiveFilter] = useState(null);
   const [filterOpen, setFilterOpen] = useState(false);
 
   const filterRef = useRef(null);
+  const selfEmail = useMemo(() => {
+    const profile = readCachedProfile();
+    return String(profile?.email || '').toLowerCase();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const [individuals, teams] = await Promise.all([
+          api.getOpenworld(),
+          api.getTeams({ hasVacancy: true }).catch(() => []),
+        ]);
+        if (cancelled) return;
+
+        const solos = (individuals || [])
+          .map((u, i) => mapIndividual(u, i, selfEmail))
+          .filter(Boolean);
+        const squads = (teams || [])
+          .map((t, i) => mapVacantTeam(t, i))
+          .filter(Boolean);
+
+        setEntries([...solos, ...squads]);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || 'Could not load open world.');
+          setEntries([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selfEmail]);
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -136,7 +196,13 @@ export default function OperativeMarket() {
     if (activeFilterDef && !activeFilterDef.test(e)) return false;
     if (query.trim() === '') return true;
     const q = query.toLowerCase();
-    return e.name.toLowerCase().includes(q) || e.role.toLowerCase().includes(q);
+    return (
+      e.name.toLowerCase().includes(q) ||
+      e.role.toLowerCase().includes(q) ||
+      String(e.subtitle || '')
+        .toLowerCase()
+        .includes(q)
+    );
   });
 
   return (
@@ -204,56 +270,61 @@ export default function OperativeMarket() {
 
       {/* ---------------- Card grid ---------------- */}
       <main className="om-grid">
-        {filtered.map((entry) => {
-          const tier = TIERS[entry.tier];
-          const sent = sentIds.has(entry.id);
-          return (
-            <article
-              className="om-card"
-              key={entry.id}
-              data-tier={entry.tier}
-              style={{ '--tier-color': tier.color }}
-            >
-              <span className="om-card-tier">{tier.label}</span>
+        {loading && <div className="om-empty">Loading operatives…</div>}
+        {!loading && error && <div className="om-empty">{error}</div>}
 
-              <button
-                type="button"
-                className={`om-add-btn${sent ? ' is-sent' : ''}`}
-                onClick={() => handleSendRequest(entry.id)}
-                disabled={sent}
+        {!loading &&
+          !error &&
+          filtered.map((entry) => {
+            const tier = TIERS[entry.tier] || TIERS.select;
+            const sent = sentIds.has(entry.id);
+            return (
+              <article
+                className="om-card"
+                key={entry.id}
+                data-tier={entry.tier}
+                style={{ '--tier-color': tier.color }}
               >
-                {sent ? (
-                  <>
-                    <CheckIcon />
-                    Sent
-                  </>
-                ) : (
-                  <>
-                    <SendIcon />
-                    Add
-                  </>
-                )}
-              </button>
+                <span className="om-card-tier">{tier.label}</span>
 
-              <div className="om-avatar-wrap">
-                <span className="om-avatar">{initialsOf(entry.name)}</span>
-              </div>
+                <button
+                  type="button"
+                  className={`om-add-btn${sent ? ' is-sent' : ''}`}
+                  onClick={() => handleSendRequest(entry.id)}
+                  disabled={sent}
+                >
+                  {sent ? (
+                    <>
+                      <CheckIcon />
+                      Sent
+                    </>
+                  ) : (
+                    <>
+                      <SendIcon />
+                      Add
+                    </>
+                  )}
+                </button>
 
-              <div className="om-card-info">
-                <span className="name">{entry.name}</span>
-                <span className="subtitle">{entry.subtitle}</span>
-                <span className="role">{entry.role}</span>
-              </div>
+                <div className="om-avatar-wrap">
+                  <span className="om-avatar">{initialsOf(entry.name)}</span>
+                </div>
 
-              <div className="om-card-footer">
-                <span className={`status-dot${entry.open ? ' is-open' : ''}`} />
-                <span className="status-text">{entry.status}</span>
-              </div>
-            </article>
-          );
-        })}
+                <div className="om-card-info">
+                  <span className="name">{entry.name}</span>
+                  <span className="subtitle">{entry.subtitle}</span>
+                  <span className="role">{entry.role}</span>
+                </div>
 
-        {filtered.length === 0 && (
+                <div className="om-card-footer">
+                  <span className={`status-dot${entry.open ? ' is-open' : ''}`} />
+                  <span className="status-text">{entry.status}</span>
+                </div>
+              </article>
+            );
+          })}
+
+        {!loading && !error && filtered.length === 0 && (
           <div className="om-empty">No operatives or squads match your search.</div>
         )}
       </main>

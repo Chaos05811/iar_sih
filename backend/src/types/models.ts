@@ -27,6 +27,12 @@ export type TeamDoc = {
   name: string;
   leaderEmail: string;
   memberEmails: string[];
+  /** Denormalized roster for fast WebSocket basic snapshots */
+  memberSummaries?: Array<{
+    email: string;
+    name: string;
+    agentCardId?: string | null;
+  }>;
   maxSize: number;
   status: TeamStatus | null;
   feedback: string | null;

@@ -177,6 +177,13 @@ teamsRouter.post("/teams", validate({ body: createTeamSchema }), async (req, res
         name: req.body.name,
         leaderEmail: email,
         memberEmails: [email],
+        memberSummaries: [
+          {
+            email,
+            name: user.name,
+            agentCardId: user.agentCardId ?? null
+          }
+        ],
         maxSize: TEAM_MAX_SIZE,
         status: null,
         feedback: null,
@@ -278,7 +285,7 @@ teamsRouter.post("/teams/join", validate({ body: joinTeamSchema }), async (req, 
     const team = teamFromSnap(await teamsCollection.doc(request!.teamId).get());
     const requester = req.currentUser!;
     if (team) {
-      void emailJoinRequest(team.leaderEmail, requester.name, team.name, team.teamCode);
+      void emailJoinRequest(team.leaderEmail, requester.name, team.name, team.teamCode).catch(() => undefined);
       void pushLiveBundle([fromEmail, team.leaderEmail]);
     } else {
       void pushLiveBundle([fromEmail]);
@@ -343,6 +350,20 @@ teamsRouter.post(
 
           tx.update(teamRef, {
             memberEmails: [...team.memberEmails, request.fromEmail],
+            memberSummaries: [
+              ...(((team as { memberSummaries?: Array<{ email: string; name: string; agentCardId: string | null }> })
+                .memberSummaries) ||
+                team.memberEmails.map((memberEmail) => ({
+                  email: memberEmail,
+                  name: memberEmail,
+                  agentCardId: null as string | null
+                }))),
+              {
+                email: request.fromEmail,
+                name: requester.name,
+                agentCardId: requester.agentCardId ?? null
+              }
+            ],
             updatedAt: now
           });
           tx.update(requesterRef, {
@@ -376,7 +397,7 @@ teamsRouter.post(
             request.fromEmail,
             req.body.decision === "accept" ? "accept" : "reject",
             team.name
-          );
+          ).catch(() => undefined);
           void pushSquadToTeam(team.id, [request.fromEmail, leader.email]);
           void pushLiveBundle([request.fromEmail, leader.email]);
         } else {

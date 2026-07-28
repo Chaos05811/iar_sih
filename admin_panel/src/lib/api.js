@@ -34,6 +34,12 @@ export const api = {
       body: JSON.stringify(body)
     });
   },
+  updateTeamScore(teamId, body) {
+    return apiRequest(`/admin/teams/${teamId}/score`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    });
+  },
   getUsers({ role, q } = {}) {
     const query = new URLSearchParams();
     if (role && role !== "ALL") query.set("role", role);

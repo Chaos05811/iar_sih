@@ -1,10 +1,10 @@
 /**
  * Landing page interactions from iar_sih-landingpage-v2 (auth SPA code removed).
- * @param { onRegister?: () => void } options
+ * @param {{ onRegister?: () => void, registerLabel?: string | null }} options
  * @returns {() => void} cleanup
  */
 export function initLanding(options = {}) {
-  const { onRegister } = options;
+  const { onRegister, registerLabel } = options;
 
 var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -286,11 +286,17 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       });
 
       /* ---------------------------------------------------------
-         REGISTER → React auth routes
+         REGISTER → React auth routes (or Home when signed in)
          --------------------------------------------------------- */
       var navRegisterBtn = document.getElementById('navRegisterBtn');
       var heroRegisterBtn = document.getElementById('heroRegisterBtn');
       var footerRegisterBtn = document.querySelector('.register-cta .btn-primary');
+
+      if (registerLabel) {
+        if (navRegisterBtn) navRegisterBtn.textContent = registerLabel;
+        if (heroRegisterBtn) heroRegisterBtn.textContent = registerLabel;
+        if (footerRegisterBtn) footerRegisterBtn.textContent = registerLabel;
+      }
 
       function goRegister(e) {
         if (e) e.preventDefault();

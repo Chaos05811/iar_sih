@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import './playerCard.css';
 
 function hexToRgb(hex) {
@@ -17,6 +17,20 @@ function hexToRgb(hex) {
   return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
 }
 
+const DENSITY_LIMITS = {
+  default: { nameMax: 16, nameMin: 8, tagMax: 10.5, tagMin: 6 },
+  podium: { nameMax: 15, nameMin: 7, tagMax: 10, tagMin: 6 },
+  compact: { nameMax: 11, nameMin: 5, tagMax: 8, tagMin: 4.5 },
+};
+
+function fitLabelSize(text, width, { max, min, charFactor = 0.55 }) {
+  const len = Math.max(String(text || '').length, 1);
+  const lines = len > 14 ? 2 : 1;
+  const perLine = Math.ceil(len / lines);
+  const size = Math.min(max, (width - 10) / Math.max(perLine * charFactor, 3));
+  return Math.max(min, size);
+}
+
 /**
  * Shared Valorant-style player card used on Agent Select and Home.
  * Pass either a single `cardSrc`, or `agents` + `selectedId` for crossfade.
@@ -30,8 +44,15 @@ export default function PlayerCard({
   selectedId = null,
   tagline = 'SIH Sprint 2026',
   className = '',
+  density = 'default',
 }) {
   const rgb = colorRgb || hexToRgb(color);
+  const cardRef = useRef(null);
+  const nameRef = useRef(null);
+  const tagRef = useRef(null);
+  const limits = DENSITY_LIMITS[density] || DENSITY_LIMITS.default;
+  const displayName = useMemo(() => String(playerName || 'Operative').toUpperCase(), [playerName]);
+  const displayTagline = useMemo(() => String(tagline || ''), [tagline]);
 
   const images = useMemo(() => {
     if (Array.isArray(agents) && agents.length) return agents;
@@ -48,8 +69,47 @@ export default function PlayerCard({
         ? images[0].id
         : null;
 
+  const isRoster = className.includes('player-card--roster');
+
+  useLayoutEffect(() => {
+    if (!isRoster) return undefined;
+
+    const card = cardRef.current;
+    const nameEl = nameRef.current;
+    const tagEl = tagRef.current;
+    if (!card || !nameEl) return undefined;
+
+    const applyFit = () => {
+      const width = card.clientWidth;
+      if (!width) return;
+
+      const nameSize = fitLabelSize(displayName, width, {
+        max: limits.nameMax,
+        min: limits.nameMin,
+        charFactor: 0.52,
+      });
+      nameEl.style.fontSize = `${nameSize}px`;
+      nameEl.style.letterSpacing = nameSize < 8 ? '0.15px' : `${Math.min(nameSize * 0.08, 1.2)}px`;
+
+      if (tagEl) {
+        const tagSize = fitLabelSize(displayTagline, width, {
+          max: limits.tagMax,
+          min: limits.tagMin,
+          charFactor: 0.5,
+        });
+        tagEl.style.fontSize = `${tagSize}px`;
+      }
+    };
+
+    applyFit();
+    const observer = new ResizeObserver(applyFit);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [displayName, displayTagline, isRoster, limits]);
+
   return (
     <div
+      ref={cardRef}
       className={`player-card${className ? ` ${className}` : ''}`}
       style={{
         '--pc-color': color,
@@ -80,9 +140,11 @@ export default function PlayerCard({
           ))}
         </div>
         <div className="player-card__banner" style={{ background: color }}>
-          <span>{String(playerName).toUpperCase()}</span>
+          <span ref={nameRef}>{displayName}</span>
         </div>
-        <div className="player-card__tagline">{tagline}</div>
+        <div className="player-card__tagline" ref={tagRef}>
+          {displayTagline}
+        </div>
         <div className="player-card__accents">
           <div className="player-card__accent" />
           <div className="player-card__accent is-right" />

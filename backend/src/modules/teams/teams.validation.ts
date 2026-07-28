@@ -14,6 +14,10 @@ export const createTeamSchema = z.object({
   name: z.string().min(2).max(100)
 });
 
+export const updateTeamNameSchema = z.object({
+  name: z.string().trim().min(2).max(24)
+});
+
 export const joinTeamSchema = z.object({
   teamCode: z.string().min(4).max(20)
 });

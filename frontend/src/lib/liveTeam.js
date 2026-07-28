@@ -171,6 +171,21 @@ export async function ensureLiveSocket() {
   }
 }
 
+/** Drop the live socket on logout so the next login opens a fresh auth session. */
+export function disconnectLiveSocket() {
+  connectPromise = null;
+  lastSquadByEmail.clear();
+  lastNotifs.items = null;
+  if (!socket) return;
+  try {
+    socket.removeAllListeners();
+    socket.disconnect();
+  } catch {
+    /* ignore */
+  }
+  socket = null;
+}
+
 function mapApiTeam(apiTeam, pending = []) {
   if (!apiTeam) return null;
   return {

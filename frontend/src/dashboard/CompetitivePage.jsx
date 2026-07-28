@@ -12,6 +12,7 @@ import {
   requestJoinTeam,
   saveMyTeam,
   submitTeamForApproval,
+  updateTeamName,
 } from './teamStore';
 
 const SQUAD_SIZE = 6;
@@ -140,6 +141,15 @@ function CopyIcon() {
   );
 }
 
+function PencilIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
 function resolvePhase(initialIntent, myTeam, expectInSquad = false) {
   if (myTeam?.status === 'pending') return 'waiting';
   if (myTeam?.status === 'active') return 'roster';
@@ -186,6 +196,9 @@ export default function CompetitivePage({
   const [createdName, setCreatedName] = useState(myTeam?.teamName || '');
   const [copied, setCopied] = useState(false);
   const [teamSnapshot, setTeamSnapshot] = useState(null);
+  const [editingTeamName, setEditingTeamName] = useState(false);
+  const [teamNameDraft, setTeamNameDraft] = useState('');
+  const [teamNameError, setTeamNameError] = useState('');
 
   const [slots, setSlots] = useState(() => {
     const existing = loadMyTeam();
@@ -299,6 +312,30 @@ export default function CompetitivePage({
 
   function handleContinueToRoster() {
     setPhase('roster');
+  }
+
+  async function handleSaveTeamName() {
+    const name = teamNameDraft.trim();
+    if (name.length < 2) {
+      setTeamNameError('Team name must be at least 2 characters.');
+      return;
+    }
+    if (name.length > 24) {
+      setTeamNameError('Team name must be 24 characters or fewer.');
+      return;
+    }
+    const teamId = myTeam?.teamId;
+    if (!teamId) return;
+    try {
+      const { team, myTeam: next } = await updateTeamName(teamId, name);
+      if (next) setMyTeam(next);
+      setCreatedName(team.name);
+      setTeamSnapshot((prev) => (prev ? { ...prev, name: team.name } : prev));
+      setEditingTeamName(false);
+      setTeamNameError('');
+    } catch (error) {
+      setTeamNameError(error.message || 'Could not update team name.');
+    }
   }
 
   async function handleJoinRequest(e) {
@@ -617,7 +654,59 @@ export default function CompetitivePage({
 
         <div className="cq-title-block">
           <span className="eyebrow">{isLeader ? '// Squad Builder' : '// Team Roster'}</span>
-          <h1>{titleName}</h1>
+          {isLeader && editingTeamName ? (
+            <div className="cq-title-edit">
+              <input
+                className="cq-title-edit__input"
+                value={teamNameDraft}
+                onChange={(e) => setTeamNameDraft(e.target.value)}
+                maxLength={24}
+                autoFocus
+              />
+              <div className="cq-title-edit__actions">
+                <button
+                  type="button"
+                  className="cq-title-edit__btn cq-title-edit__btn--save hoverable"
+                  onClick={handleSaveTeamName}
+                  aria-label="Save team name"
+                >
+                  <CheckIcon />
+                </button>
+                <button
+                  type="button"
+                  className="cq-title-edit__btn hoverable"
+                  onClick={() => {
+                    setEditingTeamName(false);
+                    setTeamNameDraft(titleName);
+                    setTeamNameError('');
+                  }}
+                  aria-label="Cancel edit"
+                >
+                  <XIcon />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="cq-title-row">
+              <h1>{titleName}</h1>
+              {isLeader && (
+                <button
+                  type="button"
+                  className="cq-title-edit-btn hoverable"
+                  onClick={() => {
+                    setTeamNameDraft(titleName);
+                    setEditingTeamName(true);
+                    setTeamNameError('');
+                  }}
+                  aria-label="Edit team name"
+                  title="Edit team name"
+                >
+                  <PencilIcon />
+                </button>
+              )}
+            </div>
+          )}
+          {teamNameError && <span className="cq-title-edit__error">{teamNameError}</span>}
         </div>
 
         <div className="cq-topbar-right">

@@ -21,13 +21,8 @@ export default function AmbientEffects() {
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true');
   const playingRef = useRef(false);
 
-  // Custom cursor only outside dashboard (dashboard has its own UI chrome)
+  // Custom cursor — same ring as landing/auth across the whole app
   useEffect(() => {
-    if (onDashboard) {
-      document.body.classList.remove('cursor-ready', 'cursor-hover');
-      return undefined;
-    }
-
     const fine = window.matchMedia('(pointer:fine)').matches;
     if (!fine || !ringRef.current) return undefined;
 
@@ -84,7 +79,7 @@ export default function AmbientEffects() {
       document.removeEventListener('mousedown', onDown);
       document.body.classList.remove('cursor-ready', 'cursor-hover');
     };
-  }, [onDashboard]);
+  }, []);
 
   // Keep / resume music
   useEffect(() => {
@@ -171,15 +166,13 @@ export default function AmbientEffects() {
         )}
       </button>
 
-      {!onDashboard && (
-        <div className="cursor-ring" ref={ringRef} aria-hidden="true">
-          <span className="cr-tick top" />
-          <span className="cr-tick bottom" />
-          <span className="cr-tick left" />
-          <span className="cr-tick right" />
-          <span className="cr-circle" />
-        </div>
-      )}
+      <div className="cursor-ring" ref={ringRef} aria-hidden="true">
+        <span className="cr-tick top" />
+        <span className="cr-tick bottom" />
+        <span className="cr-tick left" />
+        <span className="cr-tick right" />
+        <span className="cr-circle" />
+      </div>
     </>
   );
 }

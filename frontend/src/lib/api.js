@@ -65,6 +65,12 @@ export const api = {
       body: JSON.stringify(body),
     });
   },
+  updateTeamName(teamId, body) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
   joinTeam(body) {
     return apiRequest('/teams/join', {
       method: 'POST',

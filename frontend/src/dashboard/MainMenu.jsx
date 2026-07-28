@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import './mainmenu.css';
 import CompetitivePage from './CompetitivePage';
 import MainPage from './MainPage';
 import OperativeMarket from './OperativeMarket';
+import RankedPage from './RankedPage';
 import { AGENTS } from '../agent-select/agents';
 import { getPlayerId, loadMyTeam, saveMyTeam, seedMyTeamFromProfile } from './teamStore';
 import { api } from '../lib/api';
@@ -19,7 +21,7 @@ const NAV_ITEMS = [
   { id: 'squad', label: 'Squad' },
   { id: 'home', label: 'Home' },
   { id: 'ps', label: 'Challenges' },
-  { id: 'ranks', label: 'Ranks' },
+  { id: 'ranks', label: 'Ranked' },
 ];
 
 function NavIcon({ id }) {
@@ -75,6 +77,16 @@ function BellIcon() {
   );
 }
 
+function LandingIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 19h16" />
+      <path d="M7 19V9l5-4 5 4v10" />
+      <path d="M10 19v-5h4v5" />
+    </svg>
+  );
+}
+
 const DEMO_NOTIFICATIONS = [
   {
     id: 'n1',
@@ -95,6 +107,7 @@ function readProfile() {
  * and nested screens for Openworld / Squad / Home / Challenges / Ranks.
  */
 export default function MainMenu() {
+  const navigate = useNavigate();
   const preferred = consumePreferredMenuTab();
   const [activeTab, setActiveTab] = useState(preferred || 'home');
   const [squadIntent, setSquadIntent] = useState(null);
@@ -156,14 +169,6 @@ export default function MainMenu() {
             saveMyTeam(null);
             setTeamEpoch((n) => n + 1);
           }
-        }
-
-        if (
-          !preferred &&
-          (me.role === 'LEADER' || me.role === 'MEMBER') &&
-          me.teamId
-        ) {
-          setActiveTab('squad');
         }
       } catch {
         /* keep cached profile */
@@ -298,7 +303,7 @@ export default function MainMenu() {
   }
 
   const stageClass =
-    activeTab === 'home' || activeTab === 'squad' || activeTab === 'openworld'
+    activeTab === 'home' || activeTab === 'squad' || activeTab === 'openworld' || activeTab === 'ranks'
       ? 'mm-stage is-iframe'
       : 'mm-stage';
 
@@ -307,11 +312,16 @@ export default function MainMenu() {
       {bgContent}
 
       <header className="mm-topbar">
-        <div className="mm-brand">
+        <button
+          type="button"
+          className="mm-brand hoverable"
+          title="Open landing page"
+          onClick={() => navigate('/landing')}
+        >
           <span className="mm-brand-mark">//</span>
           SIH SPRINT
           <span className="mm-brand-year"> 2026</span>
-        </div>
+        </button>
 
         <nav className="mm-nav">
           <div className="mm-nav-side left">
@@ -349,6 +359,16 @@ export default function MainMenu() {
         </nav>
 
         <div className="mm-utility" ref={notifRef}>
+          <button
+            type="button"
+            className="mm-landing-link hoverable"
+            title="Open landing page"
+            onClick={() => navigate('/landing')}
+          >
+            <LandingIcon />
+            <span>Landing</span>
+          </button>
+
           <button
             type="button"
             className={`mm-utility-btn hoverable${notifOpen ? ' is-open' : ''}`}
@@ -435,10 +455,8 @@ export default function MainMenu() {
               </div>
             </div>
           ) : (
-            <div className="mm-stage-placeholder">
-              <span className="eyebrow">// Ranks</span>
-              <h2>Rankings Incoming</h2>
-              <p>Ranks drop once the sprint clock starts.</p>
+            <div className="mm-embed mm-embed-clear">
+              <RankedPage />
             </div>
           )}
         </main>

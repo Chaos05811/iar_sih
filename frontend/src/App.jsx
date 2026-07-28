@@ -192,20 +192,22 @@ function SignUpRoute() {
   );
 }
 
+/** Logged-in visitors land on home; guests see the marketing page. */
+function RootRoute() {
+  if (auth.currentUser) {
+    return <Navigate to="/menu" replace />;
+  }
+  return <LandingPage />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <AmbientEffects />
       <AuthBoot>
         <Routes>
-          <Route
-            path="/"
-            element={
-              <GuestOnly>
-                <LandingPage />
-              </GuestOnly>
-            }
-          />
+          <Route path="/" element={<RootRoute />} />
+          <Route path="/landing" element={<LandingPage />} />
           <Route
             path="/signin"
             element={

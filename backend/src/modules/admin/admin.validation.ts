@@ -16,6 +16,10 @@ export const updateTeamStatusSchema = z.object({
   feedback: z.string().max(500).optional().nullable()
 });
 
+export const updateTeamScoreSchema = z.object({
+  score: z.number().int().min(0).max(9999)
+});
+
 export const announcementSchema = z.object({
   title: z.string().min(3).max(120),
   body: z.string().min(5).max(2000),

@@ -26,7 +26,8 @@ import {
   joinTeamSchema,
   listTeamsQuerySchema,
   respondRequestSchema,
-  teamIdParamSchema
+  teamIdParamSchema,
+  updateTeamNameSchema
 } from "./teams.validation.js";
 
 export const teamsRouter = Router();
@@ -453,6 +454,41 @@ teamsRouter.post("/teams/requests/:id/cancel", validate({ params: idParamSchema 
     next(error);
   }
 });
+
+teamsRouter.patch(
+  "/teams/:teamId",
+  validate({ params: teamIdParamSchema, body: updateTeamNameSchema }),
+  async (req, res, next) => {
+    try {
+      const leader = req.currentUser!;
+      const { teamId } = req.params as { teamId: string };
+      const name = req.body.name.trim();
+
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(teamId);
+        const team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        if (team.leaderEmail !== leader.email) {
+          throw new HttpError(403, ERROR_CODES.FORBIDDEN, "Only the team leader can rename the team.");
+        }
+
+        tx.update(teamRef, {
+          name,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      });
+
+      const hydrated = await getHydratedTeam(teamId);
+      sendData(res, publicTeam(hydrated!));
+      void pushSquadToTeam(teamId, hydrated?.memberEmails ?? [leader.email]);
+      void pushLiveBundle(hydrated?.memberEmails ?? [leader.email]);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 teamsRouter.post("/teams/:teamId/submit", validate({ params: teamIdParamSchema }), async (req, res, next) => {
   try {

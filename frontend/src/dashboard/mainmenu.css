@@ -67,6 +67,11 @@
 }
 
 .mm-brand {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
   display: flex;
   align-items: center;
   color: var(--mm-paper);
@@ -219,6 +224,37 @@
   align-items: center;
   gap: 6px;
   z-index: 20;
+}
+
+.mm-landing-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--mm-line-soft);
+  color: var(--mm-mist);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.mm-landing-link svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  flex-shrink: 0;
+}
+
+.mm-landing-link:hover {
+  color: var(--mm-cyan);
+  border-color: var(--mm-cyan);
+  background: rgba(47, 224, 201, 0.06);
 }
 
 .mm-utility-btn {
@@ -662,6 +698,16 @@
   .mm-nav-link span,
   .mm-nav-active span {
     display: none;
+  }
+
+  .mm-landing-link span {
+    display: none;
+  }
+
+  .mm-landing-link {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
   }
 
   .mm-nav-link {

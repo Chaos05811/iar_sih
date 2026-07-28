@@ -15,6 +15,15 @@ export function deriveTeamState(team: Pick<TeamDoc, "status" | "submittedAt">): 
   return team.submittedAt ? "PENDING" : "DRAFT";
 }
 
+export function normalizeTeamScore(score: unknown) {
+  if (typeof score !== "number" || !Number.isFinite(score)) return 0;
+  return Math.max(0, Math.floor(score));
+}
+
+export function formatTeamScore(score: unknown) {
+  return String(normalizeTeamScore(score)).padStart(2, "0");
+}
+
 export function userBranch(user: UserDoc) {
   return user.branch || user.dept || "";
 }
@@ -62,10 +71,13 @@ export function publicAdminUser(user: UserDoc) {
 }
 
 export function publicTeam(team: TeamWithPeople) {
+  const score = normalizeTeamScore(team.score);
   return {
     id: team.id,
     teamCode: team.teamCode,
     name: team.name,
+    score,
+    scoreLabel: formatTeamScore(score),
     status: team.status,
     state: team.state,
     feedback: team.feedback,

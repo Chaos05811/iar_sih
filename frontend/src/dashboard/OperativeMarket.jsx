@@ -2,36 +2,13 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import './operativemarket.css';
 import { api } from '../lib/api';
 import { readCachedProfile } from '../lib/authSession';
-
-/**
- * Card "tiers" purely drive the accent color on each card. Palette pulled
- * from the same navy / cyan / red family as the Competitive screen so both
- * screens read as one system.
- */
-const TIERS = {
-  select: { label: 'Select', color: '#6b8fae' },
-  deluxe: { label: 'Deluxe', color: '#2fe0c9' },
-  premium: { label: 'Premium', color: '#4f8cff' },
-  exclusive: { label: 'Exclusive', color: '#ff6b6b' },
-  ultra: { label: 'Ultra', color: '#ff3b54' },
-};
-
-const TIER_KEYS = Object.keys(TIERS);
+import { AGENTS } from '../agent-select/agents';
 
 const FILTERS = [
   { id: 'lone_wolf', label: 'Lone Wolf', test: (e) => e.kind === 'solo' },
   { id: 'vacant_squads', label: 'Vacant Squads', test: (e) => e.kind === 'squad' && e.open },
   { id: 'female_lone_wolf', label: 'Female Lone Wolf', test: (e) => e.kind === 'solo' && e.gender === 'female' },
 ];
-
-function initialsOf(name) {
-  return String(name || 'OP')
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-}
 
 function normalizeGender(gender) {
   const g = String(gender || '').trim().toLowerCase();
@@ -40,21 +17,32 @@ function normalizeGender(gender) {
   return g || 'unknown';
 }
 
+function agentArtFromId(agentCardId) {
+  if (agentCardId == null || agentCardId === '') return null;
+  const id = Number(agentCardId);
+  const agent = AGENTS.find((a) => a.id === id);
+  if (!agent) return null;
+  return {
+    card: agent.card,
+    color: agent.color,
+  };
+}
+
 function mapIndividual(user, index, selfEmail) {
   const email = String(user.email || user.id || '').toLowerCase();
   if (selfEmail && email === selfEmail) return null;
   const branch = user.branch || user.dept || 'IAR';
   const sem = user.sem != null ? `Sem ${user.sem}` : '';
+  const art = agentArtFromId(user.agentCardId);
   return {
     id: email || `solo-${index}`,
     name: user.name || email || 'Operative',
     subtitle: email,
     role: [branch, sem].filter(Boolean).join(' · ') || 'Operative',
-    tier: TIER_KEYS[index % TIER_KEYS.length],
-    status: 'Looking for Team',
-    open: true,
     kind: 'solo',
     gender: normalizeGender(user.gender),
+    cardSrc: art?.card || null,
+    accent: art?.color || null,
   };
 }
 
@@ -63,15 +51,29 @@ function mapVacantTeam(team, index) {
   const count = team.memberCount ?? team.members?.length ?? 0;
   const openSlots = Math.max(0, max - count);
   if (openSlots <= 0) return null;
+
+  const leader = team.leader || {};
+  const branch = leader.branch || leader.dept || 'IAR';
+  const sem = leader.sem != null ? `Sem ${leader.sem}` : '';
+  const art = agentArtFromId(leader.agentCardId);
+  const memberNames = (team.members || [])
+    .map((member) => member.name || member.email)
+    .filter(Boolean);
+
   return {
     id: team.id || `squad-${index}`,
-    name: team.name || 'Squad',
-    subtitle: team.teamCode ? `Code ${team.teamCode}` : 'Registered Squad',
-    role: `Lead: ${team.leader?.name || team.leader?.email || '—'}`,
-    tier: TIER_KEYS[index % TIER_KEYS.length],
-    status: `${count}/${max} Filled · ${openSlots} Open`,
+    name: leader.name || leader.email || 'Team Lead',
+    subtitle: leader.email || '',
+    role: [branch, sem].filter(Boolean).join(' · ') || 'Team Lead',
+    teamName: team.name || 'Squad',
+    teamCode: team.teamCode || '',
+    memberCount: count,
+    maxSize: max,
+    memberNames,
     open: true,
     kind: 'squad',
+    cardSrc: art?.card || null,
+    accent: art?.color || null,
   };
 }
 
@@ -92,23 +94,6 @@ function FilterIcon() {
   );
 }
 
-function SendIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M22 2 11 13" />
-      <path d="M22 2 15 22 11 13 2 9 22 2Z" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 6 9 17l-5-5" />
-    </svg>
-  );
-}
-
 /**
  * Open-world directory — live INDIVIDUAL users (+ vacant squads), styled to
  * match the Competitive squad-builder screen.
@@ -118,9 +103,9 @@ export default function OperativeMarket() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [sentIds, setSentIds] = useState(() => new Set());
   const [activeFilter, setActiveFilter] = useState(null);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [expandedSquadId, setExpandedSquadId] = useState(null);
 
   const filterRef = useRef(null);
   const selfEmail = useMemo(() => {
@@ -172,14 +157,6 @@ export default function OperativeMarket() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  function handleSendRequest(id) {
-    setSentIds((prev) => {
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
-  }
-
   function handleSelectFilter(filterId) {
     setActiveFilter((prev) => (prev === filterId ? null : filterId));
     setFilterOpen(false);
@@ -188,6 +165,10 @@ export default function OperativeMarket() {
   function handleClearFilter() {
     setActiveFilter(null);
     setFilterOpen(false);
+  }
+
+  function toggleSquadCard(entryId) {
+    setExpandedSquadId((prev) => (prev === entryId ? null : entryId));
   }
 
   const activeFilterDef = FILTERS.find((f) => f.id === activeFilter) || null;
@@ -200,6 +181,9 @@ export default function OperativeMarket() {
       e.name.toLowerCase().includes(q) ||
       e.role.toLowerCase().includes(q) ||
       String(e.subtitle || '')
+        .toLowerCase()
+        .includes(q) ||
+      String(e.teamName || '')
         .toLowerCase()
         .includes(q)
     );
@@ -276,50 +260,70 @@ export default function OperativeMarket() {
         {!loading &&
           !error &&
           filtered.map((entry) => {
-            const tier = TIERS[entry.tier] || TIERS.select;
-            const sent = sentIds.has(entry.id);
+            const isSquad = entry.kind === 'squad';
+            const isExpanded = isSquad && expandedSquadId === entry.id;
+            const cardClass = [
+              'om-card',
+              entry.cardSrc ? 'has-art' : '',
+              isSquad ? 'om-card--squad' : '',
+              isExpanded ? 'is-expanded' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+
+            const cardInfo = (
+              <div className="om-card-info">
+                {isSquad && <span className="om-team-tag">{entry.teamName}</span>}
+                <span className="name">{entry.name}</span>
+                <span className="subtitle">{entry.subtitle}</span>
+                <span className="role">{entry.role}</span>
+                {isSquad && (
+                  <span className="om-squad-meta">
+                    {entry.memberCount}/{entry.maxSize} · Tap to {isExpanded ? 'collapse' : 'view roster'}
+                  </span>
+                )}
+              </div>
+            );
+
+            if (isSquad) {
+              return (
+                <article
+                  className={cardClass}
+                  key={entry.id}
+                  style={entry.accent ? { '--om-card-accent': entry.accent } : undefined}
+                >
+                  <button
+                    type="button"
+                    className="om-card-toggle hoverable"
+                    onClick={() => toggleSquadCard(entry.id)}
+                    aria-expanded={isExpanded}
+                  >
+                    {entry.cardSrc && (
+                      <img className="om-card-art" src={entry.cardSrc} alt="" draggable={false} />
+                    )}
+                    {cardInfo}
+                  </button>
+                  {isExpanded && (
+                    <ul className="om-card-members">
+                      {entry.memberNames.map((memberName, idx) => (
+                        <li key={`${entry.id}-member-${idx}`}>{memberName}</li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              );
+            }
+
             return (
               <article
-                className="om-card"
+                className={cardClass}
                 key={entry.id}
-                data-tier={entry.tier}
-                style={{ '--tier-color': tier.color }}
+                style={entry.accent ? { '--om-card-accent': entry.accent } : undefined}
               >
-                <span className="om-card-tier">{tier.label}</span>
-
-                <button
-                  type="button"
-                  className={`om-add-btn${sent ? ' is-sent' : ''}`}
-                  onClick={() => handleSendRequest(entry.id)}
-                  disabled={sent}
-                >
-                  {sent ? (
-                    <>
-                      <CheckIcon />
-                      Sent
-                    </>
-                  ) : (
-                    <>
-                      <SendIcon />
-                      Add
-                    </>
-                  )}
-                </button>
-
-                <div className="om-avatar-wrap">
-                  <span className="om-avatar">{initialsOf(entry.name)}</span>
-                </div>
-
-                <div className="om-card-info">
-                  <span className="name">{entry.name}</span>
-                  <span className="subtitle">{entry.subtitle}</span>
-                  <span className="role">{entry.role}</span>
-                </div>
-
-                <div className="om-card-footer">
-                  <span className={`status-dot${entry.open ? ' is-open' : ''}`} />
-                  <span className="status-text">{entry.status}</span>
-                </div>
+                {entry.cardSrc && (
+                  <img className="om-card-art" src={entry.cardSrc} alt="" draggable={false} />
+                )}
+                {cardInfo}
               </article>
             );
           })}

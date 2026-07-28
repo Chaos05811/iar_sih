@@ -45,8 +45,11 @@ export function readCachedProfile() {
 export function clearCachedSession() {
   try {
     localStorage.removeItem(PROFILE_KEY);
+    localStorage.removeItem(PLAYER_NAME_KEY);
+    localStorage.removeItem(AGENT_KEY);
     localStorage.removeItem(MENU_TAB_KEY);
     localStorage.removeItem(MY_TEAM_KEY);
+    localStorage.removeItem('sihLastSquad');
   } catch {
     /* ignore */
   }
@@ -73,10 +76,6 @@ export function consumePreferredMenuTab() {
 
 export function routeAfterAuth(user) {
   if (!user?.agentCardId) return '/agent-select';
-  if (user.role === 'LEADER' || user.role === 'MEMBER') {
-    setPreferredMenuTab('squad');
-  } else {
-    setPreferredMenuTab('home');
-  }
+  setPreferredMenuTab('home');
   return '/menu';
 }

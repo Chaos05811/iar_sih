@@ -19,6 +19,7 @@ import {
 import { hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
 import {
   deriveTeamState,
+  normalizeTeamScore,
   publicAdminUser,
   publicAnnouncement,
   publicIndividual,
@@ -32,6 +33,7 @@ import {
   adminTeamsQuerySchema,
   adminUsersQuerySchema,
   announcementSchema,
+  updateTeamScoreSchema,
   updateTeamStatusSchema
 } from "./admin.validation.js";
 
@@ -103,6 +105,37 @@ adminRouter.patch(
           },
           read: false,
           createdAt: now
+        });
+      });
+
+      const updated = await hydrateTeam(teamFromSnap(await teamsCollection.doc(id).get())!);
+      sendData(res, publicTeam(updated));
+      void pushSquadToTeam(id);
+      void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.patch(
+  "/admin/teams/:id/score",
+  validate({ params: adminTeamParamsSchema, body: updateTeamScoreSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const score = normalizeTeamScore(req.body.score);
+
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(id);
+        const team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+
+        tx.update(teamRef, {
+          score,
+          updatedAt: FieldValue.serverTimestamp()
         });
       });
 

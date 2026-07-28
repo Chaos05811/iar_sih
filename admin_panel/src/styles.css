@@ -319,6 +319,21 @@ h2 {
   padding: 0 12px;
 }
 
+.score-field-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.score-field-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.score-field-row .btn {
+  flex-shrink: 0;
+}
+
 .field textarea {
   min-height: 92px;
   resize: vertical;

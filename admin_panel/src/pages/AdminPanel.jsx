@@ -40,6 +40,7 @@ export default function AdminPanel() {
   const [selectedTeamId, setSelectedTeamId] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
   const [feedback, setFeedback] = useState("");
+  const [teamScore, setTeamScore] = useState("0");
   const [announcementForm, setAnnouncementForm] = useState({ title: "", body: "", sendEmail: false });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -78,6 +79,10 @@ export default function AdminPanel() {
     loadDashboard();
   }, []);
 
+  useEffect(() => {
+    setTeamScore(String(selectedTeam?.score ?? 0));
+  }, [selectedTeam?.id, selectedTeam?.score]);
+
   async function handleStatusChange(nextStatus) {
     setStatusFilter(nextStatus);
     await loadDashboard(nextStatus, roleFilter, userQuery);
@@ -108,6 +113,30 @@ export default function AdminPanel() {
       setNotice(`Team ${updated.name} marked ${updated.state}.`);
       setStatusFilter(updated.state);
       await loadDashboard(updated.state, roleFilter, userQuery);
+      setSelectedTeamId(updated.id);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveTeamScore() {
+    if (!selectedTeam) return;
+
+    const score = Number(teamScore);
+    if (!Number.isFinite(score) || score < 0) {
+      setError("Enter a valid score (0 or higher).");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await api.updateTeamScore(selectedTeam.id, { score: Math.floor(score) });
+      setNotice(`Score updated for ${updated.name}: ${updated.scoreLabel}.`);
+      await loadDashboard(statusFilter, roleFilter, userQuery);
       setSelectedTeamId(updated.id);
     } catch (requestError) {
       setError(requestError.message);
@@ -294,6 +323,28 @@ export default function AdminPanel() {
                     <p>{selectedTeam.feedback}</p>
                   </div>
                 )}
+
+                <label className="field">
+                  <span>Team score</span>
+                  <div className="score-field-row">
+                    <input
+                      type="number"
+                      min="0"
+                      max="9999"
+                      value={teamScore}
+                      onChange={(event) => setTeamScore(event.target.value)}
+                      disabled={selectedTeam.state !== "APPROVED"}
+                    />
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={saving || selectedTeam.state !== "APPROVED"}
+                      onClick={saveTeamScore}
+                    >
+                      Save Score
+                    </button>
+                  </div>
+                </label>
 
                 <label className="field">
                   <span>

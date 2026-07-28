@@ -1,5 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { signOut } from 'firebase/auth';
 import PlayerCard from '../shared/PlayerCard';
+import { auth } from '../lib/firebase';
+import { clearCachedSession } from '../lib/authSession';
+import { disconnectLiveSocket } from '../lib/liveTeam';
 import './mainpage.css';
 
 function initialsOf(name) {
@@ -94,6 +99,16 @@ function UsersIcon() {
   );
 }
 
+function LogoutIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 7V5a1 1 0 0 1 1-1h8v16h-8a1 1 0 0 1-1-1v-2" />
+      <path d="M15 12H3" />
+      <path d="M6 9l-3 3 3 3" />
+    </svg>
+  );
+}
+
 /**
  * Home / HQ screen — shared PlayerCard on the left, registration readout
  * in the middle, Create / Join (or View Squad) on the right.
@@ -117,6 +132,9 @@ export default function MainPage({
   onJoinSquad = () => {},
   onViewSquad = () => {},
 }) {
+  const navigate = useNavigate();
+  const [loggingOut, setLoggingOut] = useState(false);
+
   const fields = [
     { icon: <UserIcon />, label: 'Name', value: registration.name },
     { icon: <MailIcon />, label: 'Email', value: registration.email },
@@ -125,6 +143,23 @@ export default function MainPage({
     { icon: <LayersIcon />, label: 'Department', value: registration.department },
     { icon: <CalendarIcon />, label: 'Semester', value: registration.semester },
   ];
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      disconnectLiveSocket();
+      clearCachedSession();
+      await signOut(auth);
+      navigate('/signin', { replace: true });
+    } catch (err) {
+      console.warn('[logout]', err?.message || err);
+      clearCachedSession();
+      navigate('/signin', { replace: true });
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <div className="mp-shell">
@@ -190,6 +225,18 @@ export default function MainPage({
           )}
         </div>
       </main>
+
+      <button
+        type="button"
+        className="mp-logout"
+        onClick={handleLogout}
+        disabled={loggingOut}
+        title="Log out"
+        aria-label="Log out"
+      >
+        <LogoutIcon />
+        <span>{loggingOut ? '…' : 'Logout'}</span>
+      </button>
     </div>
   );
 }

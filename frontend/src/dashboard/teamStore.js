@@ -215,6 +215,19 @@ export async function createTeam({ name }) {
   return { team, myTeam };
 }
 
+export async function updateTeamName(teamId, name) {
+  const apiTeam = await api.updateTeamName(teamId, { name });
+  const team = mapApiTeam(apiTeam, []);
+  cache.team = team;
+  const myTeam = loadMyTeam();
+  if (myTeam?.teamId === teamId) {
+    const next = { ...myTeam, teamName: apiTeam.name };
+    persistMyTeam(next);
+    return { team, myTeam: next };
+  }
+  return { team, myTeam };
+}
+
 export async function requestJoinTeam({ code }) {
   const normalized = String(code || '')
     .trim()

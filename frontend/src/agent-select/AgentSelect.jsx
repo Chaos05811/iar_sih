@@ -98,7 +98,7 @@ export default function AgentSelect() {
         type="button"
         className="brand-back hoverable"
         title="Return to Landing Page"
-        onClick={() => navigate('/')}
+        onClick={() => navigate('/landing')}
       >
         <span className="brand-slash">//</span>SIH SPRINT
         <span className="brand-year"> 2026</span>

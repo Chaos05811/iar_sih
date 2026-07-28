@@ -135,6 +135,101 @@
   background: var(--cq-red);
 }
 
+.cq-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cq-title-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--cq-line-soft);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--cq-mist);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.cq-title-edit-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+.cq-title-edit-btn:hover {
+  color: var(--cq-cyan);
+  border-color: var(--cq-cyan);
+  background: rgba(47, 224, 201, 0.08);
+}
+
+.cq-title-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cq-title-edit__input {
+  width: min(220px, 42vw);
+  padding: 6px 10px;
+  background: rgba(10, 20, 28, 0.85);
+  border: 1px solid var(--cq-line);
+  color: var(--cq-paper);
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.cq-title-edit__input:focus {
+  outline: none;
+  border-color: var(--cq-cyan);
+}
+
+.cq-title-edit__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cq-title-edit__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--cq-line-soft);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--cq-mist);
+  cursor: pointer;
+}
+.cq-title-edit__btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+}
+.cq-title-edit__btn--save {
+  color: var(--cq-cyan);
+  border-color: color-mix(in srgb, var(--cq-cyan) 45%, var(--cq-line));
+}
+.cq-title-edit__btn:hover {
+  border-color: var(--cq-cyan);
+  color: var(--cq-cyan);
+}
+
+.cq-title-edit__error {
+  margin-top: 4px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cq-red);
+}
+
 .cq-party-count {
   display: flex;
   align-items: center;

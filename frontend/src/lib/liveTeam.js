@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
 import { auth } from './firebase';
+import { approvalStateFromTeamState, enrichTeamMeta } from './teamStatus';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000';
 
@@ -219,6 +220,7 @@ export function disconnectLiveSocket() {
 
 function mapApiTeam(apiTeam, pending = []) {
   if (!apiTeam) return null;
+  const meta = enrichTeamMeta(apiTeam);
   return {
     id: apiTeam.id,
     code: apiTeam.teamCode,
@@ -239,7 +241,8 @@ function mapApiTeam(apiTeam, pending = []) {
       name: request.name || request.fromEmail,
       email: request.fromEmail,
     })),
-    state: apiTeam.state,
+    state: meta.state,
+    teamStatus: meta.teamStatus,
     maxSize: apiTeam.maxSize,
     memberCount: apiTeam.memberCount,
     feedback: apiTeam.feedback,
@@ -283,6 +286,9 @@ function mapSquadPayload(payload) {
         status: 'active',
         playerId: me.email,
         playerName: me.name,
+        state: 'DRAFT',
+        teamStatus: 'draft',
+        approvalState: 'idle',
       },
       team: null,
     };
@@ -296,13 +302,9 @@ function mapSquadPayload(payload) {
     status: 'active',
     playerId: me.email,
     playerName: me.name,
-    state: team.state,
-    approvalState:
-      team.state === 'PENDING'
-        ? 'waiting'
-        : team.state === 'APPROVED' || team.state === 'REJECTED'
-          ? String(team.state).toLowerCase()
-          : undefined,
+    state: team.state || 'DRAFT',
+    teamStatus: team.teamStatus || 'draft',
+    approvalState: approvalStateFromTeamState(team.state),
   };
 
   return { me, myTeam, team };

@@ -5,6 +5,7 @@
 
 import { api } from '../lib/api';
 import { cacheProfile, readCachedProfile } from '../lib/authSession';
+import { enrichTeamMeta } from '../lib/teamStatus';
 
 const MY_TEAM_KEY = 'sihMyTeam';
 
@@ -77,7 +78,9 @@ export function seedMyTeamFromProfile(me) {
     status: 'active',
     playerId: me.email,
     playerName: me.name,
-    approvalState: existing?.approvalState,
+    state: existing?.state || 'DRAFT',
+    teamStatus: existing?.teamStatus || 'draft',
+    approvalState: existing?.approvalState || 'idle',
   };
   persistMyTeam(stub);
   return stub;
@@ -93,6 +96,7 @@ export function getTeam(code) {
 
 function mapApiTeam(apiTeam, pending = []) {
   if (!apiTeam) return null;
+  const meta = enrichTeamMeta(apiTeam);
   return {
     id: apiTeam.id,
     code: apiTeam.teamCode,
@@ -113,7 +117,8 @@ function mapApiTeam(apiTeam, pending = []) {
       name: request.name || request.fromEmail,
       email: request.fromEmail,
     })),
-    state: apiTeam.state,
+    state: meta.state,
+    teamStatus: meta.teamStatus,
     maxSize: apiTeam.maxSize,
     memberCount: apiTeam.memberCount,
     feedback: apiTeam.feedback,
@@ -121,6 +126,7 @@ function mapApiTeam(apiTeam, pending = []) {
 }
 
 function mapMyTeam({ apiTeam, role, playerId, playerName, status }) {
+  const meta = enrichTeamMeta(apiTeam);
   return {
     code: apiTeam.teamCode,
     teamId: apiTeam.id,
@@ -129,7 +135,9 @@ function mapMyTeam({ apiTeam, role, playerId, playerName, status }) {
     status,
     playerId,
     playerName,
-    state: apiTeam.state,
+    state: meta.state,
+    teamStatus: meta.teamStatus,
+    approvalState: meta.approvalState,
   };
 }
 
@@ -181,11 +189,6 @@ export async function refreshFromApi() {
     playerName: me.name,
     status: 'active',
   });
-  if (mine.team.state === 'PENDING') {
-    myTeam.approvalState = 'waiting';
-  } else if (mine.team.state === 'APPROVED' || mine.team.state === 'REJECTED') {
-    myTeam.approvalState = mine.team.state.toLowerCase();
-  }
   persistMyTeam(myTeam);
   return myTeam;
 }
@@ -356,8 +359,21 @@ export async function submitTeamForApproval() {
   }
   if (!teamId) return { ok: false, error: 'No team to submit.' };
   try {
-    const team = await api.submitTeam(teamId);
-    if (team) cache.team = mapApiTeam(team, cache.team?.pending || []);
+    const apiTeam = await api.submitTeam(teamId);
+    if (apiTeam) {
+      cache.team = mapApiTeam(apiTeam, cache.team?.pending || []);
+    }
+    const myTeam = loadMyTeam();
+    if (myTeam) {
+      const updated = {
+        ...myTeam,
+        state: apiTeam?.state || 'PENDING',
+        teamStatus: 'pending',
+        approvalState: 'waiting',
+      };
+      persistMyTeam(updated);
+      return { ok: true, team: cache.team, myTeam: updated };
+    }
     return { ok: true, team: cache.team };
   } catch (error) {
     return { ok: false, error: error.message };

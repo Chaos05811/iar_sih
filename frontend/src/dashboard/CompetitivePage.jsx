@@ -15,6 +15,7 @@ import {
   updateTeamName,
   kickMember,
 } from './teamStore';
+import { approvalStateFromTeamState } from '../lib/teamStatus';
 
 const SQUAD_SIZE = 6;
 /** Fill center-out: two mid giants first, then neighbors, then outer wings */
@@ -215,7 +216,10 @@ export default function CompetitivePage({
     return arr;
   });
 
-  const [approvalState, setApprovalState] = useState(() => loadMyTeam()?.approvalState || 'idle');
+  const [approvalState, setApprovalState] = useState(() => {
+    const my = loadMyTeam();
+    return my?.approvalState || approvalStateFromTeamState(my?.state) || 'idle';
+  });
   const pendingTimers = useRef({});
   const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
 
@@ -242,7 +246,13 @@ export default function CompetitivePage({
         if (team) setTeamSnapshot(team);
         else if (confirmedSolo) setTeamSnapshot(null);
 
-        if (nextMy?.approvalState) setApprovalState(nextMy.approvalState);
+        if (nextMy) {
+          setApprovalState(
+            nextMy.approvalState || approvalStateFromTeamState(nextMy.state || team?.state)
+          );
+        } else if (team?.state) {
+          setApprovalState(approvalStateFromTeamState(team.state));
+        }
 
         if (nextMy?.status === 'active') {
           if (team) {
@@ -427,13 +437,15 @@ export default function CompetitivePage({
   }
 
   async function handleAskApproval() {
-    if (!isLeader || !squadFull || approvalState === 'waiting') return;
+    if (!isLeader || !squadFull || approvalState !== 'idle') return;
     const result = await submitTeamForApproval();
     if (!result.ok) {
       setFormError(result.error || 'Could not submit for approval.');
       return;
     }
+    if (result.myTeam) saveMyTeam(result.myTeam);
     setApprovalState('waiting');
+    if (result.team) setTeamSnapshot(result.team);
   }
 
   async function handleCopyCode() {
@@ -882,7 +894,7 @@ export default function CompetitivePage({
               type="button"
               className={`cq-find-btn${approvalState === 'idle' ? ' is-ready' : ' is-waiting'}`}
               onClick={handleAskApproval}
-              disabled={approvalState === 'waiting'}
+              disabled={approvalState !== 'idle'}
             >
               {approvalState === 'waiting' ? (
                 <>

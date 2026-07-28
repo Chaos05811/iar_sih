@@ -4,21 +4,55 @@ const AGENT_KEY = 'sihSelectedAgent';
 const MENU_TAB_KEY = 'sihMenuTab';
 const MY_TEAM_KEY = 'sihMyTeam';
 
+function isPresent(value) {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string' && value.trim() === '') return false;
+  return true;
+}
+
+/** Prefer incoming when present; otherwise keep cached value. */
+function pickField(incoming, cached, key) {
+  if (isPresent(incoming?.[key])) return incoming[key];
+  if (isPresent(cached?.[key])) return cached[key];
+  return incoming?.[key] ?? cached?.[key] ?? '';
+}
+
 export function cacheProfile(user) {
   if (!user) return;
-  const profile = {
+  const cached = readCachedProfile();
+
+  const incoming = {
     fullName: user.name,
     name: user.name,
     email: user.email,
     branch: user.branch || user.dept || '',
     semester: user.sem != null ? String(user.sem) : '',
     gender: user.gender || '',
-    phone: user.phone_no || '',
-    phone_no: user.phone_no || '',
+    phone: user.phone_no || user.phone || '',
+    phone_no: user.phone_no || user.phone || '',
     role: user.role,
     teamId: user.teamId,
     agentCardId: user.agentCardId ?? null,
   };
+
+  const profile = cached
+    ? {
+        fullName: pickField(incoming, cached, 'fullName'),
+        name: pickField(incoming, cached, 'name'),
+        email: pickField(incoming, cached, 'email'),
+        branch: pickField(incoming, cached, 'branch'),
+        semester: pickField(incoming, cached, 'semester'),
+        gender: pickField(incoming, cached, 'gender'),
+        phone: pickField(incoming, cached, 'phone'),
+        phone_no: pickField(incoming, cached, 'phone_no'),
+        // role / teamId / agent: honor explicit server values (including null teamId)
+        role: isPresent(incoming.role) ? incoming.role : cached.role ?? incoming.role,
+        teamId: user.teamId !== undefined ? user.teamId : cached.teamId ?? user.teamId,
+        agentCardId:
+          user.agentCardId != null ? user.agentCardId : cached.agentCardId ?? incoming.agentCardId,
+      }
+    : incoming;
+
   try {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     if (profile.fullName) localStorage.setItem(PLAYER_NAME_KEY, profile.fullName);

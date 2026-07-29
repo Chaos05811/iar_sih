@@ -26,11 +26,12 @@ import {
 } from "../../utils/firestoreRefs.js";
 import { getHydratedTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
 import { deriveTeamState, publicTeam, publicTeamLight } from "../../utils/serializers.js";
-import { reserveUniqueTeamCode } from "../../utils/teamCodes.js";
+import { commitTeamCode, findAvailableTeamCode } from "../../utils/teamCodes.js";
 import {
+  assertTeamNameAvailable,
+  commitTeamName,
   normalizeTeamNameKey,
-  releaseTeamName,
-  reserveUniqueTeamName
+  releaseTeamName
 } from "../../utils/teamNames.js";
 import { emailJoinDecision, emailJoinRequest } from "../../services/emailService.js";
 import {
@@ -237,8 +238,14 @@ teamsRouter.post("/teams", writeRateLimit, validate({ body: createTeamSchema }),
 
       const now = FieldValue.serverTimestamp();
       const teamName = String(req.body.name || "").trim();
-      reservedCode = await reserveUniqueTeamCode(tx, teamId, now);
-      await reserveUniqueTeamName(tx, teamId, teamName, now);
+
+      // ALL reads first
+      await assertTeamNameAvailable(tx, teamId, teamName);
+      reservedCode = await findAvailableTeamCode(tx);
+
+      // THEN writes
+      commitTeamCode(tx, reservedCode, teamId, now);
+      commitTeamName(tx, teamId, teamName, now);
       const teamPayload = {
         id: teamId,
         teamCode: reservedCode,
@@ -775,8 +782,15 @@ teamsRouter.patch(
         const now = FieldValue.serverTimestamp();
         const oldKey = normalizeTeamNameKey(team.name);
         const newKey = normalizeTeamNameKey(name);
+
+        // ALL reads first
         if (oldKey !== newKey) {
-          await reserveUniqueTeamName(tx, teamId, name, now);
+          await assertTeamNameAvailable(tx, teamId, name);
+        }
+
+        // THEN writes
+        if (oldKey !== newKey) {
+          commitTeamName(tx, teamId, name, now, newKey);
           releaseTeamName(tx, team.name);
         }
 

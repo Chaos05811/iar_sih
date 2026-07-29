@@ -160,6 +160,24 @@ button {
   color: var(--ap-paper);
 }
 
+.ap-nav-session {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ap-line-soft);
+}
+
+.ap-nav-session-email {
+  margin: 0;
+  font-family: var(--ap-font-hud);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--ap-mist);
+  word-break: break-all;
+}
+
 .ap-nav-meta span {
   font-family: var(--ap-font-hud);
   font-size: 0.52rem;
@@ -739,6 +757,107 @@ button {
   border: 1px dashed var(--ap-line-soft);
 }
 
+/* Login */
+.ap-login-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse 70% 50% at 20% 0%, rgba(47, 224, 201, 0.08), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 100% 100%, rgba(255, 59, 84, 0.07), transparent 50%),
+    var(--ap-void);
+}
+
+.ap-login-card {
+  width: min(100%, 420px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px 28px;
+  background: linear-gradient(165deg, var(--ap-panel-2), var(--ap-void-deep));
+  border: 1px solid var(--ap-line-soft);
+  border-radius: var(--ap-radius);
+}
+
+.ap-login-eyebrow {
+  font-family: var(--ap-font-hud);
+  font-size: 0.62rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ap-cyan);
+}
+
+.ap-login-card h1 {
+  margin: 0;
+  font-family: var(--ap-font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ap-login-copy {
+  margin: 0 0 8px;
+  color: var(--ap-mist);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.ap-login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ap-login-field span {
+  font-family: var(--ap-font-hud);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ap-mist-dim);
+}
+
+.ap-login-field input {
+  padding: 12px 14px;
+  background: var(--ap-void);
+  border: 1px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  outline: none;
+}
+
+.ap-login-field input:focus {
+  border-color: var(--ap-cyan);
+}
+
+.ap-login-error {
+  margin: 0;
+  color: var(--ap-red);
+  font-size: 0.88rem;
+}
+
+.ap-login-btn {
+  margin-top: 6px;
+  padding: 12px 16px;
+  font-family: var(--ap-font-hud);
+  font-size: 0.82rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ap-void);
+  background: var(--ap-cyan);
+  border: none;
+  border-radius: var(--ap-radius);
+}
+
+.ap-login-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.ap-login-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 @media (max-width: 980px) {
   .ap-shell {
     grid-template-columns: 1fr;
@@ -760,6 +879,16 @@ button {
 
   .ap-nav-meta {
     display: none;
+  }
+
+  .ap-nav-session {
+    margin-top: 0;
+    flex-direction: row;
+    align-items: center;
+    border-top: none;
+    padding-top: 0;
+    width: 100%;
+    justify-content: space-between;
   }
 
   .ap-grid--teams,

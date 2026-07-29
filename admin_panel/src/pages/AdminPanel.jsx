@@ -41,7 +41,7 @@ function Empty({ children }) {
   return <div className="ap-empty">{children}</div>;
 }
 
-export default function AdminPanel() {
+export default function AdminPanel({ adminUser, onSignOut }) {
   const [section, setSection] = useState("teams");
   const [teamFilter, setTeamFilter] = useState("PENDING");
   const [roleFilter, setRoleFilter] = useState("ALL");
@@ -283,6 +283,13 @@ export default function AdminPanel() {
             <strong>{approvedTeams.length}</strong>
             <span>Approved</span>
           </div>
+        </div>
+
+        <div className="ap-nav-session">
+          <p className="ap-nav-session-email">{adminUser?.email || adminUser?.id || "Admin"}</p>
+          <button type="button" className="ap-btn ap-btn--ghost ap-btn--sm" onClick={onSignOut}>
+            Sign out
+          </button>
         </div>
       </aside>
 

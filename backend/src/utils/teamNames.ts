@@ -16,25 +16,36 @@ export function normalizeTeamNameKey(name: string) {
   return key;
 }
 
-export async function reserveUniqueTeamName(
-  tx: Transaction,
-  teamId: string,
-  name: string,
-  createdAt: FirebaseFirestore.FieldValue
-) {
+/** Read-only: ensure name is free (or owned by this team). Returns normalized key. */
+export async function assertTeamNameAvailable(tx: Transaction, teamId: string, name: string) {
   const key = normalizeTeamNameKey(name);
-  const nameRef = teamNamesCollection.doc(key);
-  const snap = await tx.get(nameRef);
+  const snap = await tx.get(teamNamesCollection.doc(key));
   if (snap.exists) {
     const data = snap.data() as { teamId?: string } | undefined;
     if (data?.teamId && data.teamId !== teamId) {
       throw new HttpError(409, ERROR_CODES.CONFLICT, "That team name is already taken. Choose another.");
     }
   }
-  tx.set(nameRef, { teamId, name: String(name).trim(), createdAt }, { merge: true });
   return key;
 }
 
+/** Write-only: claim a previously verified name key. */
+export function commitTeamName(
+  tx: Transaction,
+  teamId: string,
+  name: string,
+  createdAt: FirebaseFirestore.FieldValue,
+  key = normalizeTeamNameKey(name)
+) {
+  tx.set(
+    teamNamesCollection.doc(key),
+    { teamId, name: String(name).trim(), createdAt },
+    { merge: true }
+  );
+  return key;
+}
+
+/** Write-only: drop a name reservation. */
 export function releaseTeamName(tx: Transaction, name: string) {
   try {
     const key = normalizeTeamNameKey(name);
@@ -42,4 +53,16 @@ export function releaseTeamName(tx: Transaction, name: string) {
   } catch {
     /* ignore invalid / empty names on cleanup */
   }
+}
+
+/** @deprecated Prefer assertTeamNameAvailable + commitTeamName (reads before writes). */
+export async function reserveUniqueTeamName(
+  tx: Transaction,
+  teamId: string,
+  name: string,
+  createdAt: FirebaseFirestore.FieldValue
+) {
+  const key = await assertTeamNameAvailable(tx, teamId, name);
+  commitTeamName(tx, teamId, name, createdAt, key);
+  return key;
 }

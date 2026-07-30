@@ -33,7 +33,7 @@ import {
 import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
 import { invalidateUsers } from "../../cache/authCache.js";
-import { invalidateAnnouncements, invalidateDirectoryCaches } from "../../cache/listCache.js";
+import { invalidateAnnouncements, invalidateDirectoryCaches, invalidateProblemStatements } from "../../cache/listCache.js";
 import { releaseTeamName } from "../../utils/teamNames.js";
 import { createPresentationDownloadUrl } from "../../utils/storage.js";
 import {
@@ -716,6 +716,9 @@ adminRouter.post(
       };
       await ref.create(doc);
 
+      // Drafts are not served to players, but clear cache so publish-adjacent races stay fresh.
+      invalidateProblemStatements();
+
       sendData(
         res,
         publicProblemStatement({
@@ -748,6 +751,7 @@ adminRouter.delete(
       }
       const clearedTeams = await clearTeamsWithProblemStatement(id);
       await ref.delete();
+      invalidateProblemStatements();
       for (const team of clearedTeams) {
         seedTeamCache(team);
         void pushSquadToTeam(team.id, team.memberEmails, team);
@@ -786,6 +790,8 @@ adminRouter.post("/admin/problem-statements/publish", async (req, res, next) => 
       });
       await batch.commit();
     }
+
+    invalidateProblemStatements();
 
     const items = docs.map((docSnap) =>
       publicProblemStatement({

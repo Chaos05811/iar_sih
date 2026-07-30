@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { authMiddleware, requireUser } from "../../middlewares/auth.middleware.js";
 import { readRateLimit } from "../../middlewares/rateLimit.middleware.js";
+import {
+  getCachedProblemStatements,
+  setCachedProblemStatements
+} from "../../cache/listCache.js";
 import { sendData } from "../../utils/apiResponse.js";
 import { problemStatementsCollection } from "../../utils/firestoreRefs.js";
 import { publicProblemStatement, isProblemStatementLive } from "../../utils/serializers.js";
@@ -16,6 +20,12 @@ problemStatementsRouter.get(
   readRateLimit,
   async (_req, res, next) => {
     try {
+      const cached = getCachedProblemStatements<ReturnType<typeof publicProblemStatement>[]>();
+      if (cached) {
+        sendData(res, cached);
+        return;
+      }
+
       const snapshot = await problemStatementsCollection.orderBy("createdAt", "desc").get();
       const items = snapshot.docs
         .map((doc) => {
@@ -24,6 +34,8 @@ problemStatementsRouter.get(
           return publicProblemStatement(ps);
         })
         .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+      setCachedProblemStatements(items);
       sendData(res, items);
     } catch (error) {
       next(error);

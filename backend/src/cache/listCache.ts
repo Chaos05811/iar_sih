@@ -2,16 +2,19 @@ import { TtlCache } from "../utils/ttlCache.js";
 
 const OPENWORLD_TTL_MS = 30 * 1000;
 const ANNOUNCEMENTS_TTL_MS = 5 * 60 * 1000;
+const PROBLEM_STATEMENTS_TTL_MS = 5 * 60 * 1000;
 const APPROVED_TEAMS_TTL_MS = 30 * 1000;
 const TEAMS_LIST_TTL_MS = 20 * 1000;
 
 const openworldCache = new TtlCache<unknown>(OPENWORLD_TTL_MS);
 const announcementsCache = new TtlCache<unknown>(ANNOUNCEMENTS_TTL_MS);
+const problemStatementsCache = new TtlCache<unknown>(PROBLEM_STATEMENTS_TTL_MS);
 const approvedTeamsCache = new TtlCache<unknown>(APPROVED_TEAMS_TTL_MS);
 const teamsListCache = new TtlCache<unknown>(TEAMS_LIST_TTL_MS);
 
 const OPENWORLD_KEY = "all";
 const ANNOUNCEMENTS_KEY = "all";
+const PROBLEM_STATEMENTS_KEY = "live";
 const APPROVED_KEY = "approved";
 
 export function getCachedOpenworld<T>(): T | undefined {
@@ -36,6 +39,19 @@ export function setCachedAnnouncements<T>(value: T): void {
 
 export function invalidateAnnouncements(): void {
   announcementsCache.clear();
+}
+
+/** Live problem statements for GET /problem-statements (Challenges). */
+export function getCachedProblemStatements<T>(): T | undefined {
+  return problemStatementsCache.get(PROBLEM_STATEMENTS_KEY) as T | undefined;
+}
+
+export function setCachedProblemStatements<T>(value: T): void {
+  problemStatementsCache.set(PROBLEM_STATEMENTS_KEY, value, PROBLEM_STATEMENTS_TTL_MS);
+}
+
+export function invalidateProblemStatements(): void {
+  problemStatementsCache.clear();
 }
 
 export function getCachedApprovedTeams<T>(): T | undefined {

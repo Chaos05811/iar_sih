@@ -6,6 +6,7 @@ const NAV = [
   { id: "players", label: "Players", hint: "Directory" },
   { id: "announcements", label: "Announcements", hint: "Broadcast" },
   { id: "scores", label: "Scores", hint: "Ranked feed" },
+  { id: "winners", label: "Winner", hint: "Results podium" },
   { id: "problems", label: "Problem Statements", hint: "Challenges" }
 ];
 
@@ -19,6 +20,97 @@ function formatDate(value) {
   } catch {
     return String(value);
   }
+}
+
+function formatFileSize(bytes) {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function liveProblems(problems) {
+  return problems
+    .filter((p) => p.status === "LIVE")
+    .sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta || a.title.localeCompare(b.title);
+    });
+}
+
+function problemStatementMeta(team, problems) {
+  if (!team?.problemStatementId) return null;
+  const storedNum =
+    typeof team.problemStatementNumber === "number" && team.problemStatementNumber > 0
+      ? String(team.problemStatementNumber).padStart(2, "0")
+      : null;
+  const live = liveProblems(problems);
+  const idx = live.findIndex((p) => p.id === team.problemStatementId);
+  const ps =
+    live.find((p) => p.id === team.problemStatementId) ||
+    problems.find((p) => p.id === team.problemStatementId);
+  const num = storedNum || (idx >= 0 ? String(idx + 1).padStart(2, "0") : "—");
+  return { num, title: ps?.title || "Removed brief", ps };
+}
+
+function TeamSubmissionPanel({ team, problems, saving, onDownloadPpt, showChange, onChangePs }) {
+  const psMeta = problemStatementMeta(team, problems);
+  const presentation = team?.presentation;
+
+  return (
+    <div className="ap-submission-block">
+      <div className="ap-submission-head">
+        <span className="ap-eyebrow">// Squad submission</span>
+      </div>
+      <div className="ap-submission-grid">
+        <div className="ap-submission-item">
+          <span className="ap-submission-label">Problem statement</span>
+          {psMeta ? (
+            <div className="ap-ps-row">
+              <p className="ap-submission-value">
+                <span className="ap-ps-num">#{psMeta.num}</span>
+                <span>{psMeta.title}</span>
+              </p>
+              {showChange && onChangePs && (
+                <button
+                  type="button"
+                  className="ap-btn ap-btn--sm ap-btn--ghost"
+                  disabled={saving}
+                  onClick={() => onChangePs(team)}
+                >
+                  Change
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="ap-muted">Not selected yet</p>
+          )}
+        </div>
+        <div className="ap-submission-item">
+          <span className="ap-submission-label">Uploaded PPT</span>
+          {presentation ? (
+            <div className="ap-ppt-row">
+              <div className="ap-ppt-file">
+                <strong>{presentation.fileName}</strong>
+                <small>{formatFileSize(presentation.sizeBytes)}</small>
+              </div>
+              <button
+                type="button"
+                className="ap-btn ap-btn--sm"
+                disabled={saving}
+                onClick={() => onDownloadPpt(team.id)}
+              >
+                Open PPT
+              </button>
+            </div>
+          ) : (
+            <p className="ap-muted">Not uploaded yet</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function StatusBadge({ state }) {
@@ -41,7 +133,7 @@ function Empty({ children }) {
   return <div className="ap-empty">{children}</div>;
 }
 
-export default function AdminPanel() {
+export default function AdminPanel({ adminUser, onSignOut }) {
   const [section, setSection] = useState("teams");
   const [teamFilter, setTeamFilter] = useState("PENDING");
   const [roleFilter, setRoleFilter] = useState("ALL");
@@ -74,6 +166,11 @@ export default function AdminPanel() {
   const pendingCount = useMemo(
     () => teams.filter((t) => t.state === "PENDING").length,
     [teams]
+  );
+
+  const draftProblemCount = useMemo(
+    () => problems.filter((p) => p.status === "DRAFT").length,
+    [problems]
   );
 
   const loadCore = useCallback(
@@ -188,6 +285,60 @@ export default function AdminPanel() {
     });
   }
 
+  async function setTeamWinner(team, isWinner) {
+    if (!team) return;
+    if (isWinner) {
+      if (
+        !window.confirm(
+          `Declare "${team.name}" as the Results Podium winner?\n\nAny previous winner will be cleared.`
+        )
+      ) {
+        return;
+      }
+    } else if (
+      !window.confirm(
+        `Remove "${team.name}" from winner?\n\nThe Results Podium will go back to TBD.`
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      const updated = await api.updateTeamWinner(team.id, { isWinner });
+      setNotice(
+        isWinner
+          ? `${updated.name} declared as winner — now on the Results Podium.`
+          : `${updated.name} removed from winner — podium is TBD again.`
+      );
+      await loadCore();
+    });
+  }
+
+  async function downloadPresentation(teamId) {
+    await flash(async () => {
+      const data = await api.getTeamPresentationDownloadUrl(teamId);
+      if (data?.downloadUrl) {
+        window.open(data.downloadUrl, "_blank", "noopener,noreferrer");
+      }
+    });
+  }
+
+  async function resetTeamProblemStatement(team) {
+    if (!team?.problemStatementId) return;
+    if (
+      !window.confirm(
+        `Allow "${team.name}" to select a problem statement again?\n\nTheir current selection and uploaded PPT will be cleared. The team lead can pick a new brief on Challenges.`
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      await api.resetTeamProblemStatement(team.id);
+      setNotice(`${team.name} can select a problem statement again.`);
+      await loadCore();
+      setSelectedTeamId(team.id);
+    });
+  }
+
   async function removeTeam(team) {
     if (!team) return;
     if (!window.confirm(`Delete team "${team.name}"? All members become lone wolves.`)) return;
@@ -195,6 +346,32 @@ export default function AdminPanel() {
       await api.deleteTeam(team.id);
       setNotice(`Team ${team.name} deleted.`);
       await loadCore();
+    });
+  }
+
+  async function removeMemberFromTeam(team, member) {
+    if (!team || !member?.email) return;
+    const isLead =
+      member.role === "LEADER" || member.email === team.leader?.email;
+    if (isLead) {
+      setError("Cannot remove the team leader. Delete the team instead.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Remove ${member.name} (${member.email}) from "${team.name}"?\n\nThey become a lone wolf. The team goes back to DRAFT so the leader can add someone and ask for approval again.`
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      const updated = await api.removeTeamMember(team.id, member.email);
+      setNotice(
+        `Removed ${member.name}. Team is now ${updated.state || "DRAFT"} — leader can refill and resubmit.`
+      );
+      setTeamFilter(updated.state || "DRAFT");
+      await loadCore({ teamFilter: updated.state || "DRAFT" });
+      setSelectedTeamId(updated.id || team.id);
     });
   }
 
@@ -234,7 +411,38 @@ export default function AdminPanel() {
       const created = await api.createProblemStatement(problemForm);
       setProblems((cur) => [created, ...cur]);
       setProblemForm({ title: "", description: "" });
-      setNotice(`Problem statement "${created.title}" saved for Challenges.`);
+      setNotice(`"${created.title}" saved as draft. Publish when ready for Challenges.`);
+    });
+  }
+
+  async function publishAllDrafts() {
+    if (draftProblemCount === 0) {
+      setError("No draft problem statements to publish.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Publish all ${draftProblemCount} draft problem statement(s)? They will appear on Challenges for all students.`
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      const result = await api.publishProblemStatements();
+      const count = result.published ?? result.items?.length ?? 0;
+      if (result.items?.length) {
+        const byId = new Map(result.items.map((p) => [p.id, p]));
+        setProblems((cur) =>
+          cur.map((p) => (byId.has(p.id) ? byId.get(p.id) : p))
+        );
+      } else {
+        await loadCore();
+      }
+      setNotice(
+        count > 0
+          ? `${count} problem statement(s) are now live on Challenges.`
+          : "No drafts were published."
+      );
     });
   }
 
@@ -283,6 +491,13 @@ export default function AdminPanel() {
             <strong>{approvedTeams.length}</strong>
             <span>Approved</span>
           </div>
+        </div>
+
+        <div className="ap-nav-session">
+          <p className="ap-nav-session-email">{adminUser?.email || adminUser?.id || "Admin"}</p>
+          <button type="button" className="ap-btn ap-btn--ghost ap-btn--sm" onClick={onSignOut}>
+            Sign out
+          </button>
         </div>
       </aside>
 
@@ -366,17 +581,32 @@ export default function AdminPanel() {
                   </div>
 
                   <div className="ap-roster">
-                    {(selectedTeam.members || []).map((m) => (
-                      <div key={m.id || m.email} className="ap-roster-item">
-                        <strong>{m.name}</strong>
-                        <span>
-                          {m.email}
-                          {m.role === "LEADER" || m.email === selectedTeam.leader?.email
-                            ? " · Lead"
-                            : ""}
-                        </span>
-                      </div>
-                    ))}
+                    {(selectedTeam.members || []).map((m) => {
+                      const isLead =
+                        m.role === "LEADER" || m.email === selectedTeam.leader?.email;
+                      return (
+                        <div key={m.id || m.email} className="ap-roster-item">
+                          <div className="ap-roster-item__main">
+                            <strong>{m.name}</strong>
+                            <span>
+                              {m.email}
+                              {isLead ? " · Lead" : ""}
+                            </span>
+                          </div>
+                          {!isLead && (
+                            <button
+                              type="button"
+                              className="ap-btn ap-btn--sm ap-btn--danger"
+                              disabled={saving}
+                              onClick={() => removeMemberFromTeam(selectedTeam, m)}
+                              title="Remove from team (keeps their account)"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {selectedTeam.feedback && (
@@ -445,30 +675,49 @@ export default function AdminPanel() {
                   )}
 
                   {selectedTeam.state === "APPROVED" && (
-                    <div className="ap-score-inline">
-                      <label className="ap-field">
-                        <span>Ranked score</span>
-                        <div className="ap-score-row">
-                          <input
-                            type="number"
-                            min={0}
-                            max={9999}
-                            value={scoreDrafts[selectedTeam.id] ?? String(selectedTeam.score ?? 0)}
-                            onChange={(e) =>
-                              setScoreDrafts((d) => ({ ...d, [selectedTeam.id]: e.target.value }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="ap-btn"
-                            disabled={saving}
-                            onClick={() => saveScore(selectedTeam.id)}
-                          >
-                            Save score
-                          </button>
-                        </div>
-                      </label>
+                    <div className="ap-approved-block">
+                      <TeamSubmissionPanel
+                        team={selectedTeam}
+                        problems={problems}
+                        saving={saving}
+                        onDownloadPpt={downloadPresentation}
+                        showChange
+                        onChangePs={resetTeamProblemStatement}
+                      />
+                      <div className="ap-score-inline">
+                        <label className="ap-field">
+                          <span>Ranked score</span>
+                          <div className="ap-score-row">
+                            <input
+                              type="number"
+                              min={0}
+                              max={9999}
+                              value={scoreDrafts[selectedTeam.id] ?? String(selectedTeam.score ?? 0)}
+                              onChange={(e) =>
+                                setScoreDrafts((d) => ({ ...d, [selectedTeam.id]: e.target.value }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="ap-btn"
+                              disabled={saving}
+                              onClick={() => saveScore(selectedTeam.id)}
+                            >
+                              Save score
+                            </button>
+                          </div>
+                        </label>
+                      </div>
                     </div>
+                  )}
+
+                  {selectedTeam.state !== "APPROVED" && (
+                    <TeamSubmissionPanel
+                      team={selectedTeam}
+                      problems={problems}
+                      saving={saving}
+                      onDownloadPpt={downloadPresentation}
+                    />
                   )}
 
                   <button
@@ -674,14 +923,35 @@ export default function AdminPanel() {
                 {approvedTeams
                   .slice()
                   .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.name.localeCompare(b.name))
-                  .map((team) => (
+                  .map((team) => {
+                    const psMeta = problemStatementMeta(team, problems);
+                    return (
                     <div key={team.id} className="ap-score-card">
-                      <div>
+                      <div className="ap-score-card-main">
                         <strong>{team.name}</strong>
                         <small>
                           {team.teamCode} · {team.memberCount}/{team.maxSize} · Lead{" "}
                           {team.leader?.name || team.leader?.email}
                         </small>
+                        <div className="ap-score-card-submission">
+                          {psMeta ? (
+                            <span>PS #{psMeta.num} · {psMeta.title}</span>
+                          ) : (
+                            <span className="ap-muted">No problem statement selected</span>
+                          )}
+                          {team.presentation ? (
+                            <button
+                              type="button"
+                              className="ap-btn ap-btn--sm ap-btn--ghost"
+                              disabled={saving}
+                              onClick={() => downloadPresentation(team.id)}
+                            >
+                              Open PPT · {team.presentation.fileName}
+                            </button>
+                          ) : (
+                            <span className="ap-muted">No PPT uploaded</span>
+                          )}
+                        </div>
                       </div>
                       <div className="ap-score-row">
                         <input
@@ -703,6 +973,76 @@ export default function AdminPanel() {
                         </button>
                       </div>
                     </div>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {section === "winners" && (
+          <section className="ap-panel ap-panel--full">
+            <div className="ap-panel-head">
+              <div>
+                <h3>Results podium winner</h3>
+                <p className="ap-muted">
+                  Declare one approved team as winner. Their roster and name appear on the student
+                  Ranked Results Podium. Remove winner to restore TBD.
+                </p>
+              </div>
+            </div>
+            {loading ? (
+              <Empty>Loading…</Empty>
+            ) : approvedTeams.length === 0 ? (
+              <Empty>No approved teams yet.</Empty>
+            ) : (
+              <div className="ap-score-grid">
+                {approvedTeams
+                  .slice()
+                  .sort((a, b) => {
+                    if (Boolean(a.isWinner) !== Boolean(b.isWinner)) {
+                      return a.isWinner ? -1 : 1;
+                    }
+                    return (b.score ?? 0) - (a.score ?? 0) || a.name.localeCompare(b.name);
+                  })
+                  .map((team) => (
+                    <div
+                      key={team.id}
+                      className={`ap-score-card${team.isWinner ? " ap-score-card--winner" : ""}`}
+                    >
+                      <div className="ap-score-card-main">
+                        <strong>
+                          {team.name}
+                          {team.isWinner ? " · Winner" : ""}
+                        </strong>
+                        <small>
+                          {team.teamCode} · {team.memberCount}/{team.maxSize} · Lead{" "}
+                          {team.leader?.name || team.leader?.email} · Score{" "}
+                          {team.scoreLabel ?? String(team.score ?? 0).padStart(2, "0")}
+                        </small>
+                      </div>
+                      <div className="ap-score-row">
+                        {team.isWinner ? (
+                          <button
+                            type="button"
+                            className="ap-btn ap-btn--danger"
+                            disabled={saving}
+                            onClick={() => setTeamWinner(team, false)}
+                          >
+                            Remove winner
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ap-btn ap-btn--cyan"
+                            disabled={saving}
+                            onClick={() => setTeamWinner(team, true)}
+                          >
+                            Declare as winner
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   ))}
               </div>
             )}
@@ -714,7 +1054,9 @@ export default function AdminPanel() {
             <section className="ap-panel">
               <div className="ap-panel-head">
                 <h3>Add problem statement</h3>
-                <p className="ap-muted">Stored for the Challenges screen.</p>
+                <p className="ap-muted">
+                  New briefs stay as drafts until you publish all drafts together.
+                </p>
               </div>
               <form className="ap-form" onSubmit={postProblem}>
                 <label className="ap-field">
@@ -740,15 +1082,29 @@ export default function AdminPanel() {
                     rows={8}
                   />
                 </label>
-                <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
-                  Save problem statement
+                <button type="submit" className="ap-btn ap-btn--ghost" disabled={saving}>
+                  Save as draft
                 </button>
               </form>
             </section>
 
             <section className="ap-panel">
-              <div className="ap-panel-head">
-                <h3>Library</h3>
+              <div className="ap-panel-head ap-panel-head--wrap">
+                <div>
+                  <h3>Library</h3>
+                  <p className="ap-muted">
+                    {draftProblemCount} draft ·{" "}
+                    {problems.filter((p) => p.status === "LIVE").length} live
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="ap-btn ap-btn--cyan"
+                  disabled={saving || draftProblemCount === 0}
+                  onClick={publishAllDrafts}
+                >
+                  Publish all drafts
+                </button>
               </div>
               <div className="ap-feed">
                 {problems.length === 0 ? (
@@ -757,7 +1113,10 @@ export default function AdminPanel() {
                   problems.map((ps) => (
                     <article key={ps.id} className="ap-feed-card">
                       <div className="ap-feed-meta">
-                        <strong>{ps.title}</strong>
+                        <div className="ap-feed-title-row">
+                          <strong>{ps.title}</strong>
+                          <StatusBadge state={ps.status === "DRAFT" ? "DRAFT" : "LIVE"} />
+                        </div>
                         <button
                           type="button"
                           className="ap-btn ap-btn--sm ap-btn--danger"
@@ -770,6 +1129,9 @@ export default function AdminPanel() {
                       <p>{ps.description}</p>
                       <small>
                         {ps.postedByEmail} · {formatDate(ps.createdAt)}
+                        {ps.status === "LIVE" && ps.publishedAt
+                          ? ` · Live ${formatDate(ps.publishedAt)}`
+                          : ""}
                       </small>
                     </article>
                   ))

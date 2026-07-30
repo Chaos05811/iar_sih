@@ -102,6 +102,30 @@ export const api = {
   getOpenworld() {
     return apiRequest('/openworld');
   },
+  getProblemStatements() {
+    return apiRequest('/problem-statements');
+  },
+  selectProblemStatement(teamId, problemStatementId) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}/problem-statement`, {
+      method: 'POST',
+      body: JSON.stringify({ problemStatementId }),
+    });
+  },
+  getPresentationUploadUrl(teamId, body) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}/presentation/upload-url`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  confirmPresentationUpload(teamId, body) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}/presentation/confirm`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  getPresentationDownloadUrl(teamId) {
+    return apiRequest(`/teams/${encodeURIComponent(teamId)}/presentation/download-url`);
+  },
   kickTeamMember(teamId, memberEmail) {
     return apiRequest(
       `/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberEmail)}/kick`,

@@ -6,7 +6,8 @@ import {
   teamsCollection,
   usersCollection
 } from "../utils/firestoreRefs.js";
-import { getHydratedTeam, teamFromSnap, userFromSnap } from "../utils/firestoreLoaders.js";
+import { getHydratedTeam, hydrateTeam, teamFromSnap, userFromSnap } from "../utils/firestoreLoaders.js";
+import { sanitizeStaleTeamChallengeSubmission } from "../utils/teamChallenge.js";
 import { deriveTeamState, publicTeam, publicUser, toIso } from "../utils/serializers.js";
 import type { TeamDoc, TeamRequestDoc, UserDoc } from "../types/models.js";
 
@@ -284,7 +285,10 @@ export async function buildSquadSnapshot(
   }
 
   if (meDoc.teamId) {
-    const hydrated = await getHydratedTeam(meDoc.teamId);
+    const teamSnap = await teamsCollection.doc(meDoc.teamId).get();
+    const teamDoc = teamFromSnap(teamSnap);
+    const sanitizedDoc = teamDoc ? await sanitizeStaleTeamChallengeSubmission(teamDoc) : null;
+    const hydrated = sanitizedDoc ? await hydrateTeam(sanitizedDoc) : null;
     const pendingRequests =
       meDoc.role === "LEADER" && hydrated ? await loadPendingRequestsForTeam(meDoc.teamId) : [];
 

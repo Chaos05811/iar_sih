@@ -33,6 +33,10 @@ export const updateTeamScoreSchema = z.object({
   score: z.number().int().min(0).max(9999)
 });
 
+export const updateTeamWinnerSchema = z.object({
+  isWinner: z.boolean()
+});
+
 export const announcementSchema = z.object({
   title: z.string().min(3).max(120),
   body: z.string().min(5).max(2000),
@@ -50,6 +54,11 @@ export const adminTeamParamsSchema = z.object({
 
 export const adminTeamIdParamsSchema = z.object({
   teamId: z.string().min(1)
+});
+
+export const adminRemoveMemberParamsSchema = z.object({
+  teamId: z.string().min(1),
+  memberEmail: z.string().email()
 });
 
 export const adminUserEmailParamsSchema = z.object({

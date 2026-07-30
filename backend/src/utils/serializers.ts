@@ -31,6 +31,31 @@ export function formatTeamScore(score: unknown) {
   return String(normalizeTeamScore(score)).padStart(2, "0");
 }
 
+function publicTeamChallengeFields(
+  team: Pick<
+    TeamDoc,
+    "problemStatementId" | "problemStatementNumber" | "problemStatementSelectedAt" | "presentation"
+  >
+) {
+  return {
+    problemStatementId: team.problemStatementId ?? null,
+    problemStatementNumber:
+      typeof team.problemStatementNumber === "number" && team.problemStatementNumber > 0
+        ? team.problemStatementNumber
+        : null,
+    problemStatementSelectedAt: toIso(team.problemStatementSelectedAt),
+    presentation: team.presentation
+      ? {
+          fileName: team.presentation.fileName,
+          mimeType: team.presentation.mimeType,
+          sizeBytes: team.presentation.sizeBytes,
+          uploadedAt: toIso(team.presentation.uploadedAt),
+          uploadedBy: team.presentation.uploadedBy ?? null
+        }
+      : null
+  };
+}
+
 export function userBranch(user: UserDoc) {
   return user.branch || user.dept || "";
 }
@@ -85,6 +110,7 @@ export function publicTeam(team: TeamWithPeople) {
     name: team.name,
     score,
     scoreLabel: formatTeamScore(score),
+    isWinner: Boolean(team.isWinner),
     status: team.status,
     state: team.state,
     feedback: team.feedback,
@@ -94,7 +120,8 @@ export function publicTeam(team: TeamWithPeople) {
     reviewedAt: toIso(team.reviewedAt),
     createdAt: toIso(team.createdAt),
     leader: publicUser(team.leader),
-    members: team.members.map(publicUser)
+    members: team.members.map(publicUser),
+    ...publicTeamChallengeFields(team)
   };
 }
 
@@ -145,6 +172,7 @@ export function publicTeamLight(team: TeamDoc) {
     name: team.name,
     score,
     scoreLabel: formatTeamScore(score),
+    isWinner: Boolean(team.isWinner),
     status: team.status,
     state: deriveTeamState(team),
     feedback: team.feedback,
@@ -154,7 +182,8 @@ export function publicTeamLight(team: TeamDoc) {
     reviewedAt: toIso(team.reviewedAt),
     createdAt: toIso(team.createdAt),
     leader,
-    members
+    members,
+    ...publicTeamChallengeFields(team)
   };
 }
 
@@ -171,11 +200,18 @@ export function publicAnnouncement(announcement: AnnouncementDoc) {
 }
 
 export function publicProblemStatement(ps: ProblemStatementDoc) {
+  const status = ps.status === "DRAFT" ? "DRAFT" : "LIVE";
   return {
     id: ps.id,
     title: ps.title,
     description: ps.description,
     postedByEmail: ps.postedByEmail,
+    status,
+    publishedAt: toIso(ps.publishedAt),
     createdAt: toIso(ps.createdAt)
   };
+}
+
+export function isProblemStatementLive(ps: ProblemStatementDoc) {
+  return ps.status !== "DRAFT";
 }

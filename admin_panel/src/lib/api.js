@@ -1,29 +1,41 @@
+import { auth } from "./firebase.js";
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000";
-const DEV_USER = import.meta.env.VITE_DEV_USER ?? "dev-admin";
-const DEV_EMAIL = import.meta.env.VITE_DEV_EMAIL ?? "admin@iar.ac.in";
 
 async function apiRequest(path, options = {}) {
+  const headers = {
+    "content-type": "application/json",
+    ...(options.headers ?? {})
+  };
+
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("Not signed in. Sign in with an admin account.");
+  }
+  headers.Authorization = `Bearer ${await user.getIdToken()}`;
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
-    headers: {
-      "content-type": "application/json",
-      "x-dev-user": DEV_USER,
-      "x-dev-email": DEV_EMAIL,
-      ...(options.headers ?? {})
-    }
+    headers
   });
 
   const payload = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     const message = payload?.error?.message ?? "Request failed.";
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    error.code = payload?.error?.code;
+    throw error;
   }
 
   return payload.data;
 }
 
 export const api = {
+  getMe() {
+    return apiRequest("/me");
+  },
   getAdminTeams(state) {
     const query = state && state !== "ALL" ? `?state=${encodeURIComponent(state)}` : "";
     return apiRequest(`/admin/teams${query}`);
@@ -40,10 +52,33 @@ export const api = {
       body: JSON.stringify(body)
     });
   },
+  updateTeamWinner(teamId, body) {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/winner`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    });
+  },
   deleteTeam(teamId) {
     return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}`, {
       method: "DELETE"
     });
+  },
+  getTeamPresentationDownloadUrl(teamId) {
+    return apiRequest(
+      `/admin/teams/${encodeURIComponent(teamId)}/presentation/download-url`
+    );
+  },
+  resetTeamProblemStatement(teamId) {
+    return apiRequest(
+      `/admin/teams/${encodeURIComponent(teamId)}/problem-statement/reset`,
+      { method: "POST" }
+    );
+  },
+  removeTeamMember(teamId, memberEmail) {
+    return apiRequest(
+      `/admin/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberEmail)}/remove`,
+      { method: "POST" }
+    );
   },
   getUsers({ role, q } = {}) {
     const query = new URLSearchParams();
@@ -78,6 +113,11 @@ export const api = {
   deleteProblemStatement(id) {
     return apiRequest(`/admin/problem-statements/${encodeURIComponent(id)}`, {
       method: "DELETE"
+    });
+  },
+  publishProblemStatements() {
+    return apiRequest("/admin/problem-statements/publish", {
+      method: "POST"
     });
   }
 };

@@ -5,6 +5,7 @@ import CompetitivePage from './CompetitivePage';
 import MainPage from './MainPage';
 import OperativeMarket from './OperativeMarket';
 import RankedPage from './RankedPage';
+import ChallengesPage from './ChallengesPage';
 import { AGENTS } from '../agent-select/agents';
 import { getPlayerId, loadMyTeam, saveMyTeam, seedMyTeamFromProfile } from './teamStore';
 import { api } from '../lib/api';
@@ -201,6 +202,13 @@ export default function MainMenu() {
     }
   }, [profile?.role, profile?.teamId, profile?.email, profile?.fullName, profile?.name]);
 
+  // Open notifications once whenever the user lands on Home (they can close it)
+  useEffect(() => {
+    if (activeTab === 'home') {
+      setNotifOpen(true);
+    }
+  }, [activeTab]);
+
   useEffect(() => {
     const email = profile?.email;
     if (!email) return undefined;
@@ -339,7 +347,11 @@ export default function MainMenu() {
   }
 
   const stageClass =
-    activeTab === 'home' || activeTab === 'squad' || activeTab === 'openworld' || activeTab === 'ranks'
+    activeTab === 'home' ||
+    activeTab === 'squad' ||
+    activeTab === 'openworld' ||
+    activeTab === 'ps' ||
+    activeTab === 'ranks'
       ? 'mm-stage is-iframe'
       : 'mm-stage';
 
@@ -352,7 +364,10 @@ export default function MainMenu() {
           type="button"
           className="mm-brand hoverable"
           title="Home"
-          onClick={() => setActiveTab('home')}
+          onClick={() => {
+            setActiveTab('home');
+            setNotifOpen(true);
+          }}
         >
           <span className="mm-brand-mark">//</span>
           SIH SPRINT
@@ -484,12 +499,8 @@ export default function MainMenu() {
               <OperativeMarket />
             </div>
           ) : activeTab === 'ps' ? (
-            <div className="mm-embed mm-embed-clear">
-              <div className="mm-stage-placeholder">
-                <span className="eyebrow">// Challenges</span>
-                <h2>Challenges Incoming</h2>
-                <p>Challenge briefs drop here for the sprint.</p>
-              </div>
+            <div className="mm-embed">
+              <ChallengesPage />
             </div>
           ) : (
             <div className="mm-embed mm-embed-clear">

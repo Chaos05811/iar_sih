@@ -246,6 +246,8 @@ function mapApiTeam(apiTeam, pending = []) {
     maxSize: apiTeam.maxSize,
     memberCount: apiTeam.memberCount,
     feedback: apiTeam.feedback,
+    problemStatementId: apiTeam.problemStatementId ?? null,
+    presentation: apiTeam.presentation ?? null,
   };
 }
 
@@ -476,7 +478,9 @@ function notifBody(type, payload = {}) {
         ? `${payload.teamName || 'Your team'} was disbanded. You are a lone wolf again.`
         : `${payload.teamName || 'Your team'} was removed. You are a lone wolf again.`;
     case 'TEAM_KICKED':
-      return `You were removed from ${payload.teamName || 'the squad'}.`;
+      return payload.reason === 'ADMIN_REMOVED'
+        ? `An admin removed you from ${payload.teamName || 'the squad'}.`
+        : `You were removed from ${payload.teamName || 'the squad'}.`;
     case 'ANNOUNCEMENT':
       return payload.body || 'Open notifications for details.';
     default:

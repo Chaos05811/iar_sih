@@ -1,0 +1,576 @@
+/* Challenges — aligned to Operative Market / Competitive shell */
+
+.ch-shell {
+  --ch-red: #ff3b54;
+  --ch-cyan: #2fe0c9;
+  --ch-void: #0a141c;
+  --ch-panel: #142633;
+  --ch-panel-2: #1a3040;
+  --ch-line: #2a4656;
+  --ch-line-soft: #16262f;
+  --ch-paper: #edeff3;
+  --ch-mist: #8798a6;
+  --ch-mist-dim: #56707f;
+
+  position: relative;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  background: transparent;
+  color: var(--ch-paper);
+  font-family: 'Inter', sans-serif;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ch-shell::-webkit-scrollbar,
+.ch-shell *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+.ch-shell,
+.ch-shell * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ch-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.ch-topbar {
+  position: relative;
+  z-index: 5;
+  height: 68px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(20px, 4vw, 44px);
+  background: rgba(10, 13, 18, 0.72);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ch-line-soft);
+}
+
+.ch-title-block {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.ch-title-block .eyebrow {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ch-mist-dim);
+  margin-bottom: 4px;
+}
+
+.ch-title-block h1 {
+  margin: 0;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ch-paper);
+  position: relative;
+  padding-bottom: 6px;
+}
+
+.ch-title-block h1::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 46px;
+  height: 2px;
+  background: var(--ch-red);
+}
+
+.ch-topbar-right {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
+.ch-refresh {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  background: transparent;
+  border: 1px solid var(--ch-line);
+  color: var(--ch-mist);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.ch-refresh:hover:not(:disabled) {
+  color: var(--ch-cyan);
+  border-color: color-mix(in srgb, var(--ch-cyan) 45%, transparent);
+}
+
+.ch-refresh:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.ch-list {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 24px clamp(20px, 4vw, 44px) 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-content: start;
+}
+
+.ch-card {
+  flex-shrink: 0;
+  width: 100%;
+  background: linear-gradient(160deg, var(--ch-panel), var(--ch-panel-2));
+  border: 1px solid var(--ch-line);
+  clip-path: polygon(0 12px, 12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.ch-card.is-expanded {
+  border-color: color-mix(in srgb, var(--ch-cyan) 45%, transparent);
+}
+
+.ch-card-head {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0;
+  padding: 16px 18px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ch-card-head:hover .ch-card-titles h2 {
+  color: var(--ch-cyan);
+}
+
+.ch-card-index {
+  flex-shrink: 0;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ch-red);
+  min-width: 2ch;
+  padding-top: 2px;
+}
+
+.ch-card-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-card-titles h2 {
+  margin: 0;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.2rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ch-paper);
+  line-height: 1.25;
+  transition: color 0.15s ease;
+}
+
+.ch-card-meta {
+  margin: 6px 0 0;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ch-mist-dim);
+}
+
+.ch-card-chevron {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--ch-mist-dim);
+  transition: transform 0.2s ease, color 0.15s ease;
+  padding-top: 4px;
+}
+
+.ch-card-chevron.is-open {
+  transform: rotate(180deg);
+  color: var(--ch-cyan);
+}
+
+/* Grows with content — no inner scroll cap */
+.ch-card-body {
+  padding: 0 18px 20px;
+  padding-left: calc(18px + 2ch + 14px);
+  border-top: 1px solid var(--ch-line-soft);
+}
+
+.ch-body-label {
+  display: block;
+  margin: 14px 0 8px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ch-cyan);
+}
+
+.ch-body-text {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--ch-mist);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ch-hint {
+  flex-shrink: 0;
+  padding: 12px 16px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid var(--ch-line-soft);
+  background: rgba(7, 16, 24, 0.45);
+  color: var(--ch-mist);
+}
+
+.ch-hint--leader {
+  border-color: color-mix(in srgb, var(--ch-cyan) 35%, transparent);
+  color: var(--ch-cyan);
+}
+
+.ch-hint--member {
+  color: var(--ch-mist-dim);
+}
+
+.ch-hint--locked {
+  border-color: color-mix(in srgb, var(--ch-red) 35%, transparent);
+  color: #ff9aa8;
+}
+
+.ch-card.is-locked {
+  border-color: color-mix(in srgb, var(--ch-red) 40%, transparent);
+}
+
+.ch-card-head:disabled {
+  cursor: default;
+}
+
+.ch-select-btn {
+  margin-top: 16px;
+  padding: 10px 16px;
+  background: transparent;
+  border: 1px solid var(--ch-cyan);
+  color: var(--ch-cyan);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ch-select-btn:hover {
+  background: color-mix(in srgb, var(--ch-cyan) 12%, transparent);
+}
+
+.ch-upload {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 20px 18px;
+  border: 1px solid var(--ch-line);
+  background: linear-gradient(160deg, var(--ch-panel), var(--ch-panel-2));
+  clip-path: polygon(0 12px, 12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+
+.ch-upload-head h3 {
+  margin: 8px 0 6px;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ch-paper);
+}
+
+.ch-upload-head p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ch-mist-dim);
+  line-height: 1.5;
+}
+
+.ch-upload-eyebrow {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ch-cyan);
+}
+
+.ch-upload-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ch-line-soft);
+  background: rgba(7, 16, 24, 0.4);
+}
+
+.ch-upload-name {
+  flex: 1;
+  font-size: 0.88rem;
+  color: var(--ch-paper);
+  word-break: break-all;
+}
+
+.ch-upload-size {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: var(--ch-mist-dim);
+}
+
+.ch-upload-error {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  color: #ff8a98;
+}
+
+.ch-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 18px;
+  background: var(--ch-red);
+  color: #0a0d12;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: none;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: filter 0.15s ease;
+}
+
+.ch-upload-btn input {
+  display: none;
+}
+
+.ch-upload-btn.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.ch-upload-btn:hover:not(.is-busy) {
+  filter: brightness(1.08);
+}
+
+.ch-download-btn {
+  padding: 12px 18px;
+  background: transparent;
+  border: 1px solid var(--ch-line);
+  color: var(--ch-paper);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.ch-download-btn:hover:not(:disabled) {
+  border-color: var(--ch-cyan);
+  color: var(--ch-cyan);
+}
+
+.ch-download-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.ch-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 8, 11, 0.9);
+  backdrop-filter: blur(6px);
+}
+
+.ch-confirm-panel {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px 24px;
+  background: rgba(10, 16, 22, 0.92);
+  border: 1px solid var(--ch-line);
+  clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+}
+
+.ch-confirm-eyebrow {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ch-cyan);
+}
+
+.ch-confirm-panel h2 {
+  margin: 0;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ch-paper);
+}
+
+.ch-confirm-copy {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--ch-mist);
+}
+
+.ch-confirm-copy strong {
+  color: var(--ch-paper);
+}
+
+.ch-confirm-note {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #ff9aa8;
+  border: 1px solid color-mix(in srgb, var(--ch-red) 35%, transparent);
+  background: color-mix(in srgb, var(--ch-red) 10%, transparent);
+}
+
+.ch-confirm-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #ff8a98;
+}
+
+.ch-confirm-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.ch-confirm-btn {
+  flex: 1;
+  padding: 12px 14px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: none;
+  transition: filter 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ch-confirm-btn--ghost {
+  background: transparent;
+  border: 1px solid var(--ch-line);
+  color: var(--ch-mist);
+}
+
+.ch-confirm-btn--ghost:hover:not(:disabled) {
+  border-color: var(--ch-cyan);
+  color: var(--ch-cyan);
+}
+
+.ch-confirm-btn--primary {
+  background: var(--ch-red);
+  color: #0a0d12;
+}
+
+.ch-confirm-btn--primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ch-confirm-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.ch-empty {
+  flex-shrink: 0;
+  text-align: center;
+  padding: 60px 20px;
+  font-family: 'Chakra Petch', sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ch-mist-dim);
+  font-size: 0.82rem;
+  border: 1px dashed var(--ch-line-soft);
+}
+
+.ch-empty--error {
+  color: #ff8a98;
+  border-color: color-mix(in srgb, var(--ch-red) 40%, transparent);
+}
+
+@media (max-width: 600px) {
+  .ch-list {
+    padding-bottom: 48px;
+  }
+
+  .ch-card-body {
+    padding-left: 18px;
+  }
+
+  .ch-card-index {
+    display: none;
+  }
+}

@@ -61,7 +61,8 @@ export function getFirebaseAdmin() {
         clientEmail: env.FIREBASE_CLIENT_EMAIL,
         privateKey: env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n")
       }),
-      projectId
+      projectId,
+      storageBucket: "iar-sih.firebasestorage.app"
     });
     console.log(`[firebase] Admin initialized with env cert for project ${projectId}`);
     return admin;
@@ -74,7 +75,8 @@ export function getFirebaseAdmin() {
         clientEmail: fileCreds.clientEmail,
         privateKey: fileCreds.privateKey
       }),
-      projectId: fileCreds.projectId
+      projectId: fileCreds.projectId,
+      storageBucket: "iar-sih.firebasestorage.app"
     });
     console.log(`[firebase] Admin initialized from ${fileCreds.source} (project ${fileCreds.projectId})`);
     return admin;

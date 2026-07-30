@@ -42,7 +42,16 @@ function agentLookForIndex(i) {
   return { card: a.card, color: a.color, colorRgb: a.colorRgb, agentName: a.name };
 }
 
-function slotsFromTeam(team, playerName, playerId, agentMeta) {
+function agentLookForId(agentCardId, i) {
+  const id = Number(agentCardId);
+  const agent = AGENTS.find((a) => a.id === id);
+  if (agent) {
+    return { card: agent.card, color: agent.color, colorRgb: agent.colorRgb, agentName: agent.name };
+  }
+  return agentLookForIndex(i);
+}
+
+function slotsFromTeam(team, playerName) {
   const arr = Array.from({ length: SQUAD_SIZE }, emptySlot);
   const members = [...(team?.members || [])];
   const leader = members.find((m) => m.isLeader) || members[0];
@@ -52,8 +61,7 @@ function slotsFromTeam(team, playerName, playerId, agentMeta) {
   ordered.forEach((m, i) => {
     if (i >= FILL_ORDER.length) return;
     const idx = FILL_ORDER[i];
-    const isSelf = m.id === playerId;
-    const fallback = agentLookForIndex(i);
+    const look = agentLookForId(m.agentCardId, i);
     arr[idx] = {
       status: 'filled',
       isHost: !!m.isLeader,
@@ -62,10 +70,9 @@ function slotsFromTeam(team, playerName, playerId, agentMeta) {
         name: m.name || playerName,
         tag: m.isLeader ? 'lead#0001' : `op#${String(i).padStart(4, '0')}`,
         role: m.role || (m.isLeader ? 'Team Lead' : 'Operative'),
-        card: isSelf && agentMeta?.card ? agentMeta.card : m.card || fallback.card,
-        color: isSelf && agentMeta?.color ? agentMeta.color : m.color || fallback.color,
-        colorRgb:
-          isSelf && agentMeta?.colorRgb ? agentMeta.colorRgb : m.colorRgb || fallback.colorRgb,
+        card: look.card,
+        color: look.color,
+        colorRgb: look.colorRgb,
       },
     };
   });
@@ -237,6 +244,11 @@ export default function CompetitivePage({
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const pendingTimers = useRef({});
   const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
+  const teamLocked = approvalState === 'approved';
+  const rejectionFeedback =
+    approvalState === 'rejected'
+      ? teamSnapshot?.feedback || myTeam?.feedback || ''
+      : '';
 
   // Realtime: user + team + join requests via Firestore listeners (no HTTP poll)
   useEffect(() => {
@@ -273,7 +285,7 @@ export default function CompetitivePage({
           if (team) {
             setCreatedCode(team.code || nextMy.code || '');
             setCreatedName(team.name || nextMy.teamName || '');
-            setSlots(slotsFromTeam(team, playerName, playerId, agentMeta));
+            setSlots(slotsFromTeam(team, playerName));
           }
           setPhase((prev) => (prev === 'created' ? prev : 'roster'));
         } else if (nextMy?.status === 'pending') {
@@ -311,6 +323,8 @@ export default function CompetitivePage({
 
   const filledCount = slots.filter((s) => s.status === 'filled').length;
   const squadFull = filledCount === SQUAD_SIZE;
+  const canAskApproval =
+    isLeader && squadFull && (approvalState === 'idle' || approvalState === 'rejected');
 
   const pendingRequests = teamSnapshot?.pending || [];
   const titleName = myTeam?.teamName || createdName || 'Competitive';
@@ -333,7 +347,7 @@ export default function CompetitivePage({
       setTeamSnapshot(team);
       setCreatedCode(team.code);
       setCreatedName(team.name);
-      setSlots(slotsFromTeam(team, playerName, playerId, agentMeta));
+      setSlots(slotsFromTeam(team, playerName));
       setPhase('created');
     } catch (error) {
       setFormError(error.message || 'Could not create team.');
@@ -384,7 +398,7 @@ export default function CompetitivePage({
     setTeamSnapshot(result.team);
     setCreatedName(result.team.name);
     if (result.alreadyMember || result.myTeam.status === 'active') {
-      setSlots(slotsFromTeam(result.team, playerName, playerId, agentMeta));
+      setSlots(slotsFromTeam(result.team, playerName));
       setPhase('roster');
       return;
     }
@@ -430,7 +444,7 @@ export default function CompetitivePage({
   }
 
   async function handleRemove(idx) {
-    if (!isLeader) return;
+    if (!isLeader || teamLocked) return;
     const slot = slots[idx];
     if (!slot || slot.status !== 'filled' || slot.isHost) return;
     const memberEmail = slot.player?.id;
@@ -452,7 +466,7 @@ export default function CompetitivePage({
   }
 
   async function handleAskApproval() {
-    if (!isLeader || !squadFull || approvalState !== 'idle') return;
+    if (!canAskApproval) return;
     const result = await submitTeamForApproval();
     if (!result.ok) {
       setFormError(result.error || 'Could not submit for approval.');
@@ -464,12 +478,12 @@ export default function CompetitivePage({
   }
 
   function requestLeaveTeam() {
-    if (!isLeader || leaving) return;
+    if (!isLeader || leaving || teamLocked) return;
     setLeaveConfirmOpen(true);
   }
 
   async function confirmLeaveTeam() {
-    if (!isLeader || leaving) return;
+    if (!isLeader || leaving || teamLocked) return;
     const teamId = myTeam?.teamId || teamSnapshot?.id;
     if (!teamId) {
       setLeaveConfirmOpen(false);
@@ -762,7 +776,7 @@ export default function CompetitivePage({
 
         <div className="cq-title-block">
           <span className="eyebrow">{isLeader ? '// Squad Builder' : '// Team Roster'}</span>
-          {isLeader && editingTeamName ? (
+          {isLeader && !teamLocked && editingTeamName ? (
             <div className="cq-title-edit">
               <input
                 className="cq-title-edit__input"
@@ -797,7 +811,7 @@ export default function CompetitivePage({
           ) : (
             <div className="cq-title-row">
               <h1>{titleName}</h1>
-              {isLeader && (
+              {isLeader && !teamLocked && (
                 <button
                   type="button"
                   className="cq-title-edit-btn hoverable"
@@ -856,7 +870,7 @@ export default function CompetitivePage({
 
                 {slot.status === 'filled' && (
                   <div className="cq-slot-filled">
-                    {isLeader && !slot.isHost && (
+                    {isLeader && !teamLocked && !slot.isHost && (
                       <button
                         type="button"
                         className="cq-slot-remove"
@@ -882,7 +896,8 @@ export default function CompetitivePage({
         </section>
 
         {isLeader
-          ? !squadFull && (
+          ? !squadFull &&
+            !teamLocked && (
               <section className="cq-search">
                 <div className="cq-search-head cq-search-head--label">
                   <span className="cq-suggestions-label">// Available Operatives</span>
@@ -944,17 +959,19 @@ export default function CompetitivePage({
       {isLeader && (
         <footer className="cq-actionbar">
           <div className="cq-actionbar-left">
-            <button
-              type="button"
-              className="cq-leave-btn"
-              onClick={requestLeaveTeam}
-              disabled={leaving}
-              title="Leave team and disband squad"
-              aria-label="Leave team"
-            >
-              <LeaveTeamIcon />
-              <span>{leaving ? '…' : 'Leave Team'}</span>
-            </button>
+            {!teamLocked && (
+              <button
+                type="button"
+                className="cq-leave-btn"
+                onClick={requestLeaveTeam}
+                disabled={leaving}
+                title="Leave team and disband squad"
+                aria-label="Leave team"
+              >
+                <LeaveTeamIcon />
+                <span>{leaving ? '…' : 'Leave Team'}</span>
+              </button>
+            )}
             <div className="cq-dots">
               {slots.map((slot, idx) => (
                 <span key={idx} className={`dot dot--${slot.status}`} />
@@ -963,23 +980,46 @@ export default function CompetitivePage({
           </div>
 
           {squadFull && (
-            <button
-              type="button"
-              className={`cq-find-btn${approvalState === 'idle' ? ' is-ready' : ' is-waiting'}`}
-              onClick={handleAskApproval}
-              disabled={approvalState !== 'idle'}
-            >
-              {approvalState === 'waiting' ? (
-                <>
-                  <span className="cq-btn-icon">
-                    <HourglassIcon />
-                  </span>
-                  Waiting for Approval
-                </>
-              ) : (
-                'Ask for Approval'
-              )}
-            </button>
+            <div className="cq-actionbar-right">
+              {approvalState === 'rejected' && rejectionFeedback ? (
+                <div className="cq-reject-feedback" title={rejectionFeedback}>
+                  <span className="cq-reject-feedback__label">Rejection feedback</span>
+                  <p>{rejectionFeedback}</p>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className={`cq-find-btn${
+                  approvalState === 'approved'
+                    ? ' is-approved'
+                    : approvalState === 'waiting'
+                      ? ' is-waiting'
+                      : canAskApproval
+                        ? ' is-ready'
+                        : ''
+                }`}
+                onClick={handleAskApproval}
+                disabled={!canAskApproval}
+              >
+                {approvalState === 'waiting' ? (
+                  <>
+                    <span className="cq-btn-icon">
+                      <HourglassIcon />
+                    </span>
+                    Waiting for Approval
+                  </>
+                ) : approvalState === 'approved' ? (
+                  <>
+                    <span className="cq-btn-icon">
+                      <CheckIcon />
+                    </span>
+                    Approved
+                  </>
+                ) : (
+                  'Ask for Approval'
+                )}
+              </button>
+            </div>
           )}
         </footer>
       )}

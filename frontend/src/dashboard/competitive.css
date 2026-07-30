@@ -814,6 +814,39 @@
   border: 1px solid rgba(47, 224, 201, 0.4);
   cursor: default;
 }
+.cq-find-btn.is-approved {
+  background: rgba(61, 214, 140, 0.14);
+  color: #3dd68c;
+  border: 1px solid rgba(61, 214, 140, 0.45);
+  cursor: default;
+}
+.cq-reject-feedback {
+  max-width: min(280px, 42vw);
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--cq-red) 40%, transparent);
+  background: color-mix(in srgb, var(--cq-red) 8%, transparent);
+  text-align: left;
+}
+.cq-reject-feedback__label {
+  display: block;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.52rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cq-red);
+  margin-bottom: 3px;
+}
+.cq-reject-feedback p {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--cq-mist);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .cq-btn-icon {
   display: flex;
   align-items: center;

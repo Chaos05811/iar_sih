@@ -19,13 +19,14 @@ import {
   normalizeEmail,
   normalizeTeamCode,
   notificationsCollection,
+  problemStatementsCollection,
   teamCodesCollection,
   teamRequestsCollection,
   teamsCollection,
   usersCollection
 } from "../../utils/firestoreRefs.js";
-import { getHydratedTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
-import { deriveTeamState, publicTeam, publicTeamLight } from "../../utils/serializers.js";
+import { getHydratedTeam, hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
+import { deriveTeamState, isProblemStatementLive, publicTeam, publicTeamLight } from "../../utils/serializers.js";
 import { commitTeamCode, findAvailableTeamCode } from "../../utils/teamCodes.js";
 import {
   assertTeamNameAvailable,
@@ -41,17 +42,29 @@ import {
   pushSquadToUser
 } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
-import type { TeamDoc, TeamRequestDoc, UserDoc } from "../../types/models.js";
+import type { ProblemStatementDoc, TeamDoc, TeamRequestDoc, UserDoc } from "../../types/models.js";
 import {
   createTeamSchema,
   idParamSchema,
   joinTeamSchema,
   kickMemberParamsSchema,
   listTeamsQuerySchema,
+  presentationConfirmSchema,
+  presentationUploadUrlSchema,
   respondRequestSchema,
+  selectProblemStatementSchema,
   teamIdParamSchema,
   updateTeamNameSchema
 } from "./teams.validation.js";
+import {
+  createPresentationDownloadUrl,
+  createPresentationUploadUrl,
+  deletePresentationFile,
+  isAllowedPresentationMime,
+  MAX_PRESENTATION_BYTES,
+  verifyPresentationFile
+} from "../../utils/storage.js";
+import { computeProblemStatementNumber, sanitizeStaleTeamChallengeSubmission } from "../../utils/teamChallenge.js";
 
 export const teamsRouter = Router();
 
@@ -75,6 +88,49 @@ function bustDirectory() {
   emitOpenworldUpdate();
 }
 
+function isTeamApproved(team: Pick<TeamDoc, "status">) {
+  return team.status === "APPROVED";
+}
+
+function assertTeamLeader(user: UserDoc, team: TeamDoc, message = "Only the team leader can perform this action.") {
+  if (user.role !== "LEADER" || team.leaderEmail !== user.email) {
+    throw new HttpError(403, ERROR_CODES.FORBIDDEN, message);
+  }
+}
+
+function assertTeamMember(user: UserDoc, team: TeamDoc) {
+  if (!team.memberEmails.includes(user.email)) {
+    throw new HttpError(403, ERROR_CODES.FORBIDDEN, "You are not a member of this team.");
+  }
+}
+
+/** After approval, only admins may alter the squad — leaders cannot. */
+function assertTeamNotLockedByApproval(team: TeamDoc, action: string) {
+  if (isTeamApproved(team)) {
+    throw new HttpError(
+      403,
+      ERROR_CODES.FORBIDDEN,
+      `This team is approved. Only an admin can ${action}.`
+    );
+  }
+}
+
+/** Roster changes always return the team to DRAFT (clears pending/approved/rejected). */
+function applyRosterChangeClearsReview(
+  teamUpdate: Record<string, unknown>,
+  team: Pick<TeamDoc, "status" | "submittedAt" | "score">
+) {
+  if (team.submittedAt || team.status) {
+    teamUpdate.submittedAt = null;
+    teamUpdate.status = null;
+    teamUpdate.feedback = null;
+  }
+  if (team.status === "APPROVED") {
+    teamUpdate.score = 0;
+    teamUpdate.isWinner = false;
+  }
+}
+
 teamsRouter.get("/teams/mine", readRateLimit, async (req, res, next) => {
   try {
     const user = req.currentUser!;
@@ -82,11 +138,14 @@ teamsRouter.get("/teams/mine", readRateLimit, async (req, res, next) => {
       sendData(res, null);
       return;
     }
-    const hydrated = await getHydratedTeam(user.teamId);
-    if (!hydrated) {
+    const teamSnap = await teamsCollection.doc(user.teamId).get();
+    const teamDoc = teamFromSnap(teamSnap);
+    if (!teamDoc) {
       sendData(res, null);
       return;
     }
+    const sanitizedDoc = await sanitizeStaleTeamChallengeSubmission(teamDoc);
+    const hydrated = await hydrateTeam(sanitizedDoc);
     sendData(res, {
       team: publicTeam(hydrated),
       role: user.role,
@@ -333,6 +392,9 @@ teamsRouter.post("/teams/join", writeRateLimit, validate({ body: joinTeamSchema 
       }
       bag.team = team;
 
+      if (isTeamApproved(team)) {
+        throw new HttpError(403, ERROR_CODES.FORBIDDEN, "This team is approved and is no longer accepting members.");
+      }
       if (memberCountOf(team) >= team.maxSize) {
         throw new HttpError(409, ERROR_CODES.CONFLICT, "This team is already full.");
       }
@@ -435,6 +497,7 @@ teamsRouter.post(
         if (team.leaderEmail !== leader.email) {
           throw new HttpError(403, ERROR_CODES.FORBIDDEN, "You can only manage requests for your team.");
         }
+        assertTeamNotLockedByApproval(team, "change the roster");
         if (!requester) {
           throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Requester was not found.");
         }
@@ -465,12 +528,14 @@ teamsRouter.post(
             }
           ];
 
-          tx.update(teamRef, {
+          const teamUpdate: Record<string, unknown> = {
             memberEmails: nextEmails,
             memberSummaries: nextSummaries,
             memberCount: nextEmails.length,
             updatedAt: now
-          });
+          };
+          applyRosterChangeClearsReview(teamUpdate, team);
+          tx.update(teamRef, teamUpdate);
           tx.update(requesterRef, {
             role: "MEMBER",
             teamId: team.id,
@@ -481,7 +546,11 @@ teamsRouter.post(
             ...team,
             memberEmails: nextEmails,
             memberSummaries: nextSummaries,
-            memberCount: nextEmails.length
+            memberCount: nextEmails.length,
+            submittedAt: null,
+            status: null,
+            feedback: null,
+            score: team.status === "APPROVED" ? 0 : team.score
           };
           bag.requester = { ...requester, role: "MEMBER", teamId: team.id };
         } else {
@@ -605,6 +674,7 @@ teamsRouter.post(
         if (team.leaderEmail !== leader.email) {
           throw new HttpError(403, ERROR_CODES.FORBIDDEN, "You can only manage your own team.");
         }
+        assertTeamNotLockedByApproval(team, "remove members");
         if (targetEmail === team.leaderEmail) {
           throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Cannot remove the team leader.");
         }
@@ -625,12 +695,7 @@ teamsRouter.post(
           memberCount: nextEmails.length,
           updatedAt: now
         };
-
-        if (team.submittedAt && !team.status) {
-          teamUpdate.submittedAt = null;
-          teamUpdate.status = null;
-          teamUpdate.feedback = null;
-        }
+        applyRosterChangeClearsReview(teamUpdate, team);
 
         tx.update(teamRef, teamUpdate);
         tx.update(memberRef, {
@@ -654,7 +719,10 @@ teamsRouter.post(
           memberEmails: nextEmails,
           memberSummaries: nextSummaries,
           memberCount: nextEmails.length,
-          submittedAt: team.submittedAt && !team.status ? null : team.submittedAt
+          submittedAt: null,
+          status: null,
+          feedback: null,
+          score: team.status === "APPROVED" ? 0 : team.score
         };
       });
 
@@ -697,6 +765,7 @@ teamsRouter.delete(
         if (team.leaderEmail !== leader.email) {
           throw new HttpError(403, ERROR_CODES.FORBIDDEN, "You can only destroy your own team.");
         }
+        assertTeamNotLockedByApproval(team, "disband the team");
 
         deletedTeamName = team.name;
         notifyEmails = [...new Set([...team.memberEmails, team.leaderEmail])];
@@ -778,6 +847,7 @@ teamsRouter.patch(
         if (team.leaderEmail !== leader.email) {
           throw new HttpError(403, ERROR_CODES.FORBIDDEN, "Only the team leader can rename the team.");
         }
+        assertTeamNotLockedByApproval(team, "rename the team");
 
         const now = FieldValue.serverTimestamp();
         const oldKey = normalizeTeamNameKey(team.name);
@@ -832,6 +902,12 @@ teamsRouter.post("/teams/:teamId/submit", writeRateLimit, validate({ params: tea
       if (team.leaderEmail !== leader.email) {
         throw new HttpError(403, ERROR_CODES.FORBIDDEN, "You can only submit your own team.");
       }
+      if (isTeamApproved(team)) {
+        throw new HttpError(409, ERROR_CODES.CONFLICT, "This team is already approved.");
+      }
+      if (team.submittedAt && !team.status) {
+        throw new HttpError(409, ERROR_CODES.CONFLICT, "This team is already waiting for approval.");
+      }
       if (memberCountOf(team) !== TEAM_MAX_SIZE) {
         throw new HttpError(409, ERROR_CODES.CONFLICT, `Team must have all ${TEAM_MAX_SIZE} members before submission.`);
       }
@@ -857,3 +933,248 @@ teamsRouter.post("/teams/:teamId/submit", writeRateLimit, validate({ params: tea
     next(error);
   }
 });
+
+teamsRouter.post(
+  "/teams/:teamId/problem-statement",
+  writeRateLimit,
+  validate({ params: teamIdParamSchema, body: selectProblemStatementSchema }),
+  async (req, res, next) => {
+    try {
+      const leader = req.currentUser!;
+      const { teamId } = req.params as { teamId: string };
+      const { problemStatementId } = req.body as { problemStatementId: string };
+      const bag: { team: TeamDoc | null } = { team: null };
+
+      const psSnap = await problemStatementsCollection.doc(problemStatementId).get();
+      if (!psSnap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Problem statement was not found.");
+      }
+      const psData = psSnap.data() as Omit<ProblemStatementDoc, "id">;
+      const ps: ProblemStatementDoc = { id: psSnap.id, ...psData };
+      if (!isProblemStatementLive(ps)) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Problem statement is not available.");
+      }
+
+      const problemStatementNumber = await computeProblemStatementNumber(problemStatementId);
+      if (!problemStatementNumber) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Problem statement is not available.");
+      }
+
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(teamId);
+        let team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        assertTeamLeader(leader, team, "Only the team leader can select a problem statement.");
+        assertTeamMember(leader, team);
+
+        if (team.problemStatementId) {
+          const existingSnap = await tx.get(
+            problemStatementsCollection.doc(team.problemStatementId)
+          );
+          let existingLive = false;
+          if (existingSnap.exists) {
+            const existingPs: ProblemStatementDoc = {
+              id: existingSnap.id,
+              ...(existingSnap.data() as Omit<ProblemStatementDoc, "id">)
+            };
+            existingLive = isProblemStatementLive(existingPs);
+          }
+
+          if (existingLive) {
+            throw new HttpError(
+              409,
+              ERROR_CODES.CONFLICT,
+              "Your team has already selected a problem statement."
+            );
+          }
+
+          const now = FieldValue.serverTimestamp();
+          if (team.presentation?.storagePath) {
+            void deletePresentationFile(team.presentation.storagePath);
+          }
+          tx.update(teamRef, {
+            problemStatementId: null,
+            problemStatementNumber: null,
+            problemStatementSelectedAt: null,
+            presentation: null,
+            updatedAt: now
+          });
+          team = {
+            ...team,
+            problemStatementId: null,
+            problemStatementNumber: null,
+            problemStatementSelectedAt: null,
+            presentation: null
+          };
+        }
+
+        const now = FieldValue.serverTimestamp();
+        tx.update(teamRef, {
+          problemStatementId,
+          problemStatementNumber,
+          problemStatementSelectedAt: now,
+          updatedAt: now
+        });
+        bag.team = {
+          ...team,
+          problemStatementId,
+          problemStatementNumber,
+          problemStatementSelectedAt: new Date()
+        };
+      });
+
+      if (bag.team) {
+        seedTeamCache(bag.team);
+        sendData(res, publicTeamLight(bag.team));
+        void pushSquadToTeam(teamId, bag.team.memberEmails, bag.team);
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+teamsRouter.post(
+  "/teams/:teamId/presentation/upload-url",
+  writeRateLimit,
+  validate({ params: teamIdParamSchema, body: presentationUploadUrlSchema }),
+  async (req, res, next) => {
+    try {
+      const leader = req.currentUser!;
+      const { teamId } = req.params as { teamId: string };
+      const { fileName, mimeType, sizeBytes } = req.body as {
+        fileName: string;
+        mimeType: string;
+        sizeBytes: number;
+      };
+
+      if (!isAllowedPresentationMime(mimeType)) {
+        throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Only PowerPoint files (.ppt, .pptx) are allowed.");
+      }
+      if (sizeBytes > MAX_PRESENTATION_BYTES) {
+        throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Presentation file is too large.");
+      }
+
+      const teamRef = teamsCollection.doc(teamId);
+      const team = teamFromSnap(await teamRef.get());
+      if (!team) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+      }
+      assertTeamLeader(leader, team, "Only the team leader can upload a presentation.");
+      assertTeamMember(leader, team);
+      if (!team.problemStatementId) {
+        throw new HttpError(409, ERROR_CODES.CONFLICT, "Select a problem statement before uploading a presentation.");
+      }
+
+      const { uploadUrl, storagePath } = await createPresentationUploadUrl(teamId, fileName, mimeType);
+      sendData(res, { uploadUrl, storagePath });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+teamsRouter.post(
+  "/teams/:teamId/presentation/confirm",
+  writeRateLimit,
+  validate({ params: teamIdParamSchema, body: presentationConfirmSchema }),
+  async (req, res, next) => {
+    try {
+      const leader = req.currentUser!;
+      const { teamId } = req.params as { teamId: string };
+      const { storagePath, fileName, mimeType, sizeBytes } = req.body as {
+        storagePath: string;
+        fileName: string;
+        mimeType: string;
+        sizeBytes: number;
+      };
+      const bag: { team: TeamDoc | null } = { team: null };
+
+      if (!isAllowedPresentationMime(mimeType)) {
+        throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Only PowerPoint files (.ppt, .pptx) are allowed.");
+      }
+      if (!storagePath.startsWith(`teams/${teamId}/presentation/`)) {
+        throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Invalid presentation path.");
+      }
+
+      const valid = await verifyPresentationFile(storagePath, MAX_PRESENTATION_BYTES);
+      if (!valid) {
+        throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Uploaded presentation was not found or is invalid.");
+      }
+
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(teamId);
+        const team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        assertTeamLeader(leader, team, "Only the team leader can upload a presentation.");
+        assertTeamMember(leader, team);
+        if (!team.problemStatementId) {
+          throw new HttpError(409, ERROR_CODES.CONFLICT, "Select a problem statement before uploading a presentation.");
+        }
+
+        const now = FieldValue.serverTimestamp();
+        const presentation = {
+          storagePath,
+          fileName,
+          mimeType,
+          sizeBytes,
+          uploadedAt: now,
+          uploadedBy: leader.email
+        };
+
+        if (team.presentation?.storagePath && team.presentation.storagePath !== storagePath) {
+          void deletePresentationFile(team.presentation.storagePath);
+        }
+
+        tx.update(teamRef, {
+          presentation,
+          updatedAt: now
+        });
+        bag.team = { ...team, presentation: { ...presentation, uploadedAt: new Date() } };
+      });
+
+      if (bag.team) {
+        seedTeamCache(bag.team);
+        sendData(res, publicTeamLight(bag.team));
+        void pushSquadToTeam(teamId, bag.team.memberEmails, bag.team);
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+teamsRouter.get(
+  "/teams/:teamId/presentation/download-url",
+  readRateLimit,
+  validate({ params: teamIdParamSchema }),
+  async (req, res, next) => {
+    try {
+      const user = req.currentUser!;
+      const { teamId } = req.params as { teamId: string };
+
+      const team = teamFromSnap(await teamsCollection.doc(teamId).get());
+      if (!team) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+      }
+      assertTeamMember(user, team);
+      if (!team.presentation?.storagePath) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "No presentation has been uploaded yet.");
+      }
+
+      const downloadUrl = await createPresentationDownloadUrl(team.presentation.storagePath);
+      sendData(res, {
+        downloadUrl,
+        fileName: team.presentation.fileName,
+        mimeType: team.presentation.mimeType,
+        sizeBytes: team.presentation.sizeBytes
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);

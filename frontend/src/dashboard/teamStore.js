@@ -122,6 +122,8 @@ function mapApiTeam(apiTeam, pending = []) {
     maxSize: apiTeam.maxSize,
     memberCount: apiTeam.memberCount,
     feedback: apiTeam.feedback,
+    problemStatementId: apiTeam.problemStatementId ?? null,
+    presentation: apiTeam.presentation ?? null,
   };
 }
 

@@ -38,3 +38,20 @@ export const kickMemberParamsSchema = z.object({
   teamId: z.string().min(1),
   memberEmail: z.string().min(3).max(320)
 });
+
+export const selectProblemStatementSchema = z.object({
+  problemStatementId: z.string().min(1).max(128)
+});
+
+export const presentationUploadUrlSchema = z.object({
+  fileName: z.string().trim().min(1).max(200),
+  mimeType: z.string().trim().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(25 * 1024 * 1024)
+});
+
+export const presentationConfirmSchema = z.object({
+  storagePath: z.string().min(1).max(512),
+  fileName: z.string().trim().min(1).max(200),
+  mimeType: z.string().trim().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(25 * 1024 * 1024)
+});

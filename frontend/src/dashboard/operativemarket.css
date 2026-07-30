@@ -283,6 +283,7 @@
   gap: 22px;
   padding: 24px clamp(20px, 4vw, 44px) 44px;
   align-content: start;
+  align-items: start;
 }
 
 /* Card face matches Competitive's cq-slot-filled: flat panel, hairline border, clipped corners */
@@ -293,6 +294,7 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-end;
+  height: 220px;
   min-height: 220px;
   gap: 0;
   padding: 0;
@@ -317,7 +319,8 @@
   margin: 0;
   padding: 0;
   width: 100%;
-  min-height: 220px;
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -325,28 +328,60 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
+  flex: 1 1 auto;
 }
 
 .om-card.is-expanded {
   border-color: var(--om-card-accent);
-  min-height: auto;
+  height: 220px;
+  min-height: 220px;
 }
 
 .om-card.is-expanded .om-card-toggle {
-  min-height: 200px;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  max-height: 48%;
+}
+
+.om-card.is-expanded .om-card-art {
+  /* Keep art visible behind both header + roster */
+  height: 100%;
+}
+
+.om-card.is-expanded .om-card-info {
+  padding: 18px 14px 10px;
 }
 
 .om-team-tag {
-  display: inline-block;
-  margin-bottom: 6px;
-  padding: 3px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 5px 10px;
+  max-width: 100%;
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.58rem;
-  letter-spacing: 0.12em;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+  background: color-mix(in srgb, var(--om-card-accent) 18%, rgba(8, 14, 20, 0.85));
+  border: 1px solid color-mix(in srgb, var(--om-card-accent) 55%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--om-card-accent) 15%, transparent);
+}
+
+.om-tag-label {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--om-mist-dim);
+}
+
+.om-tag-value {
+  font-weight: 700;
   color: var(--om-paper);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .om-squad-meta {
@@ -363,14 +398,28 @@
   z-index: 1;
   list-style: none;
   margin: 0;
-  padding: 0 14px 14px;
+  padding: 8px 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: linear-gradient(to top, rgba(6, 12, 18, 0.98) 0%, rgba(6, 12, 18, 0.88) 100%);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(to top, rgba(6, 12, 18, 0.98) 0%, rgba(6, 12, 18, 0.9) 100%);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--om-card-accent) 55%, transparent) transparent;
+}
+.om-card-members::-webkit-scrollbar {
+  width: 4px;
+}
+.om-card-members::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--om-card-accent) 55%, transparent);
+  border-radius: 2px;
 }
 .om-card-members li {
+  flex-shrink: 0;
   font-family: 'Rajdhani', sans-serif;
   font-weight: 600;
   font-size: 0.92rem;
@@ -417,6 +466,10 @@
   text-align: center;
 }
 .om-card-info .name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
   font-family: 'Rajdhani', sans-serif;
   font-weight: 700;
   font-size: 1rem;
@@ -424,6 +477,36 @@
   letter-spacing: 0.02em;
   color: var(--om-paper);
   line-height: 1.2;
+}
+
+.om-card-info .name .om-tag-label {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--om-cyan);
+}
+
+.om-card-info .name .om-tag-value {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--om-paper);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.om-team-tag .om-tag-label {
+  color: var(--om-cyan);
+}
+
+.om-team-tag .om-tag-value {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 .om-card-info .subtitle {
   font-family: 'Chakra Petch', sans-serif;

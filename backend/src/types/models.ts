@@ -31,6 +31,8 @@ export type TeamDoc = {
   memberCount?: number;
   /** Sprint score — defaults to 0 until admin sets it */
   score?: number;
+  /** Declared Results Podium winner (admin) */
+  isWinner?: boolean;
   /** Denormalized roster for fast WebSocket basic snapshots */
   memberSummaries?: Array<{
     email: string;
@@ -44,6 +46,20 @@ export type TeamDoc = {
   reviewedAt: FirestoreDate;
   createdAt?: FirestoreDate;
   updatedAt?: FirestoreDate;
+  /** Leader-selected challenge problem statement */
+  problemStatementId?: string | null;
+  /** Display number (#01, #02…) at time of selection */
+  problemStatementNumber?: number | null;
+  problemStatementSelectedAt?: FirestoreDate;
+  /** Team presentation upload (PPT) — leader only */
+  presentation?: {
+    storagePath: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    uploadedAt?: FirestoreDate;
+    uploadedBy?: string;
+  } | null;
 };
 
 export type TeamRequestDoc = {
@@ -70,6 +86,9 @@ export type ProblemStatementDoc = {
   title: string;
   description: string;
   postedByEmail: string;
+  /** DRAFT = admin only; LIVE = visible on Challenges */
+  status?: "DRAFT" | "LIVE";
+  publishedAt?: FirestoreDate;
   createdAt?: FirestoreDate;
 };
 

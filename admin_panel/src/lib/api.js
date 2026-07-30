@@ -52,10 +52,33 @@ export const api = {
       body: JSON.stringify(body)
     });
   },
+  updateTeamWinner(teamId, body) {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/winner`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    });
+  },
   deleteTeam(teamId) {
     return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}`, {
       method: "DELETE"
     });
+  },
+  getTeamPresentationDownloadUrl(teamId) {
+    return apiRequest(
+      `/admin/teams/${encodeURIComponent(teamId)}/presentation/download-url`
+    );
+  },
+  resetTeamProblemStatement(teamId) {
+    return apiRequest(
+      `/admin/teams/${encodeURIComponent(teamId)}/problem-statement/reset`,
+      { method: "POST" }
+    );
+  },
+  removeTeamMember(teamId, memberEmail) {
+    return apiRequest(
+      `/admin/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberEmail)}/remove`,
+      { method: "POST" }
+    );
   },
   getUsers({ role, q } = {}) {
     const query = new URLSearchParams();
@@ -90,6 +113,11 @@ export const api = {
   deleteProblemStatement(id) {
     return apiRequest(`/admin/problem-statements/${encodeURIComponent(id)}`, {
       method: "DELETE"
+    });
+  },
+  publishProblemStatements() {
+    return apiRequest("/admin/problem-statements/publish", {
+      method: "POST"
     });
   }
 };

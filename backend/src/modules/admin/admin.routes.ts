@@ -31,13 +31,19 @@ import {
   publicTeam
 } from "../../utils/serializers.js";
 import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
-import { invalidateSquadCache } from "../../realtime/snapshots.js";
+import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
 import { invalidateUsers } from "../../cache/authCache.js";
 import { invalidateAnnouncements, invalidateDirectoryCaches } from "../../cache/listCache.js";
 import { releaseTeamName } from "../../utils/teamNames.js";
+import { createPresentationDownloadUrl } from "../../utils/storage.js";
+import {
+  clearTeamChallengeSubmission,
+  clearTeamsWithProblemStatement
+} from "../../utils/teamChallenge.js";
 import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, UserDoc } from "../../types/models.js";
 import {
   adminProblemStatementIdParamsSchema,
+  adminRemoveMemberParamsSchema,
   adminTeamIdParamsSchema,
   adminTeamParamsSchema,
   adminTeamsQuerySchema,
@@ -46,7 +52,8 @@ import {
   announcementSchema,
   problemStatementSchema,
   updateTeamScoreSchema,
-  updateTeamStatusSchema
+  updateTeamStatusSchema,
+  updateTeamWinnerSchema
 } from "./admin.validation.js";
 
 export const adminRouter = Router();
@@ -234,6 +241,54 @@ adminRouter.patch(
   }
 );
 
+adminRouter.patch(
+  "/admin/teams/:id/winner",
+  validate({ params: adminTeamParamsSchema, body: updateTeamWinnerSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const isWinner = Boolean(req.body.isWinner);
+      let known: TeamDoc | null = null;
+
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(id);
+        const team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        if (deriveTeamState(team) !== "APPROVED") {
+          throw new HttpError(409, ERROR_CODES.CONFLICT, "Only approved teams can be declared winners.");
+        }
+
+        const now = FieldValue.serverTimestamp();
+
+        if (isWinner) {
+          // Single podium winner — clear any other declared winners first
+          const othersSnap = await tx.get(teamsCollection.where("isWinner", "==", true));
+          othersSnap.docs.forEach((docSnap) => {
+            if (docSnap.id === id) return;
+            tx.update(docSnap.ref, { isWinner: false, updatedAt: now });
+          });
+        }
+
+        tx.update(teamRef, {
+          isWinner,
+          updatedAt: now
+        });
+        known = { ...team, isWinner };
+      });
+
+      const updated = await hydrateTeam(known!);
+      sendData(res, publicTeam(updated));
+      invalidateDirectoryCaches();
+      void pushSquadToTeam(id, [], known);
+      void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 adminRouter.delete(
   "/admin/teams/:teamId",
   validate({ params: adminTeamIdParamsSchema }),
@@ -272,6 +327,122 @@ adminRouter.delete(
       invalidateSquadCache(notifyEmails, [teamId]);
       bustDirectory();
       void pushLiveBundle(notifyEmails);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * Remove one member from a team (does not delete their account).
+ * Always resets the team to DRAFT so the leader can refill and re-submit.
+ */
+adminRouter.post(
+  "/admin/teams/:teamId/members/:memberEmail/remove",
+  validate({ params: adminRemoveMemberParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { teamId, memberEmail } = req.params as { teamId: string; memberEmail: string };
+      const targetEmail = normalizeEmail(memberEmail);
+      const bag: { team: TeamDoc | null } = { team: null };
+
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(teamId);
+        const memberRef = usersCollection.doc(targetEmail);
+        const [teamSnap, memberSnap] = await Promise.all([tx.get(teamRef), tx.get(memberRef)]);
+        const team = teamFromSnap(teamSnap);
+        const member = userFromSnap(memberSnap);
+
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        if (targetEmail === team.leaderEmail) {
+          throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Cannot remove the team leader. Delete the team instead.");
+        }
+        if (!team.memberEmails.includes(targetEmail)) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "That user is not on this team.");
+        }
+        if (!member || member.teamId !== teamId) {
+          throw new HttpError(409, ERROR_CODES.CONFLICT, "Member is not currently on this team.");
+        }
+
+        const wasApproved = team.status === "APPROVED";
+        const nextEmails = team.memberEmails.filter((e) => e !== targetEmail);
+        const nextSummaries = (team.memberSummaries || []).filter((m) => m.email !== targetEmail);
+        const now = FieldValue.serverTimestamp();
+
+        const teamUpdate: Record<string, unknown> = {
+          memberEmails: nextEmails,
+          memberSummaries: nextSummaries,
+          memberCount: nextEmails.length,
+          updatedAt: now,
+          // Back to DRAFT — leader regains add/remove/leave/ask-approval controls
+          submittedAt: null,
+          status: null,
+          feedback: null
+        };
+        if (wasApproved) {
+          teamUpdate.score = 0;
+          teamUpdate.isWinner = false;
+        }
+
+        tx.update(teamRef, teamUpdate);
+        tx.update(memberRef, {
+          role: "INDIVIDUAL",
+          teamId: null,
+          updatedAt: now
+        });
+        tx.create(notificationsCollection.doc(), {
+          toEmail: targetEmail,
+          type: "TEAM_KICKED",
+          payload: {
+            teamId,
+            teamName: team.name,
+            reason: "ADMIN_REMOVED"
+          },
+          read: false,
+          createdAt: now
+        });
+        tx.create(notificationsCollection.doc(), {
+          toEmail: team.leaderEmail,
+          type: "TEAM_STATUS",
+          payload: {
+            teamId,
+            teamName: team.name,
+            status: "DRAFT",
+            feedback: wasApproved
+              ? `Admin removed ${member.name || targetEmail}. Team is back to draft — refill and ask for approval again.`
+              : `Admin removed ${member.name || targetEmail}. Open slot available.`
+          },
+          read: false,
+          createdAt: now
+        });
+
+        bag.team = {
+          ...team,
+          memberEmails: nextEmails,
+          memberSummaries: nextSummaries,
+          memberCount: nextEmails.length,
+          submittedAt: null,
+          status: null,
+          feedback: null,
+          score: wasApproved ? 0 : team.score,
+          isWinner: wasApproved ? false : team.isWinner
+        };
+      });
+
+      const notifyEmails = [...new Set([targetEmail, ...(bag.team?.memberEmails || [])])];
+      invalidateUsers(notifyEmails);
+      bustDirectory();
+      if (bag.team) {
+        seedTeamCache(bag.team);
+        void pushSquadToTeam(teamId, [targetEmail], bag.team);
+        void pushLiveBundle(notifyEmails);
+        const hydrated = await hydrateTeam(bag.team);
+        sendData(res, publicTeam(hydrated));
+      } else {
+        sendData(res, { teamId, memberEmail: targetEmail, removed: true });
+      }
     } catch (error) {
       next(error);
     }
@@ -403,12 +574,23 @@ adminRouter.delete(
             const teamRef = teamsCollection.doc(team.id);
             const nextEmails = team.memberEmails.filter((e) => e !== targetEmail);
             const nextSummaries = (team.memberSummaries || []).filter((m) => m.email !== targetEmail);
-            tx.update(teamRef, {
+            const teamUpdate: Record<string, unknown> = {
               memberEmails: nextEmails,
               memberSummaries: nextSummaries,
               memberCount: nextEmails.length,
               updatedAt: now
-            });
+            };
+            // Roster change → back to DRAFT (including demoting APPROVED)
+            if (team.submittedAt || team.status) {
+              teamUpdate.submittedAt = null;
+              teamUpdate.status = null;
+              teamUpdate.feedback = null;
+            }
+            if (team.status === "APPROVED") {
+              teamUpdate.score = 0;
+              teamUpdate.isWinner = false;
+            }
+            tx.update(teamRef, teamUpdate);
             notifyEmails.push(team.leaderEmail, ...nextEmails);
           }
         }
@@ -528,6 +710,8 @@ adminRouter.post(
         title: req.body.title,
         description: req.body.description,
         postedByEmail: req.currentUser!.email,
+        status: "DRAFT",
+        publishedAt: null,
         createdAt: now
       };
       await ref.create(doc);
@@ -539,6 +723,8 @@ adminRouter.post(
           title: req.body.title,
           description: req.body.description,
           postedByEmail: req.currentUser!.email,
+          status: "DRAFT",
+          publishedAt: null,
           createdAt: new Date()
         }),
         201
@@ -560,8 +746,109 @@ adminRouter.delete(
       if (!snap.exists) {
         throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Problem statement was not found.");
       }
+      const clearedTeams = await clearTeamsWithProblemStatement(id);
       await ref.delete();
-      sendData(res, { id, deleted: true });
+      for (const team of clearedTeams) {
+        seedTeamCache(team);
+        void pushSquadToTeam(team.id, team.memberEmails, team);
+      }
+      sendData(res, { id, deleted: true, teamsReset: clearedTeams.length });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/** Publish every draft problem statement — all go live on Challenges at once. */
+adminRouter.post("/admin/problem-statements/publish", async (req, res, next) => {
+  try {
+    const snapshot = await problemStatementsCollection.where("status", "==", "DRAFT").get();
+    if (snapshot.empty) {
+      sendData(res, { published: 0, items: [] });
+      return;
+    }
+
+    const now = FieldValue.serverTimestamp();
+    const batchSize = 400;
+    const docs = snapshot.docs;
+    const publishedIds: string[] = [];
+
+    for (let i = 0; i < docs.length; i += batchSize) {
+      const chunk = docs.slice(i, i + batchSize);
+      const batch = firestore.batch();
+      chunk.forEach((docSnap) => {
+        batch.update(docSnap.ref, {
+          status: "LIVE",
+          publishedAt: now,
+          updatedAt: now
+        });
+        publishedIds.push(docSnap.id);
+      });
+      await batch.commit();
+    }
+
+    const items = docs.map((docSnap) =>
+      publicProblemStatement({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<ProblemStatementDoc, "id">),
+        status: "LIVE",
+        publishedAt: new Date()
+      })
+    );
+
+    sendData(res, { published: publishedIds.length, ids: publishedIds, items });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get(
+  "/admin/teams/:teamId/presentation/download-url",
+  validate({ params: adminTeamIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { teamId } = req.params as { teamId: string };
+      const team = teamFromSnap(await teamsCollection.doc(teamId).get());
+      if (!team) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+      }
+      if (!team.presentation?.storagePath) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "No presentation has been uploaded for this team.");
+      }
+
+      const downloadUrl = await createPresentationDownloadUrl(team.presentation.storagePath);
+      sendData(res, {
+        downloadUrl,
+        fileName: team.presentation.fileName,
+        mimeType: team.presentation.mimeType,
+        sizeBytes: team.presentation.sizeBytes
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.post(
+  "/admin/teams/:teamId/problem-statement/reset",
+  validate({ params: adminTeamIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { teamId } = req.params as { teamId: string };
+      const team = teamFromSnap(await teamsCollection.doc(teamId).get());
+      if (!team) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+      }
+      if (!team.problemStatementId) {
+        throw new HttpError(409, ERROR_CODES.CONFLICT, "This team has not selected a problem statement.");
+      }
+
+      const updated = await clearTeamChallengeSubmission(team);
+      const hydrated = await hydrateTeam(updated);
+      seedTeamCache(updated);
+      sendData(res, publicTeam(hydrated));
+      void pushSquadToTeam(teamId, updated.memberEmails, updated);
+      void pushLiveBundle(updated.memberEmails);
     } catch (error) {
       next(error);
     }

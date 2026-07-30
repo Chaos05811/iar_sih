@@ -313,8 +313,22 @@ export default function OperativeMarket() {
 
             const cardInfo = (
               <div className="om-card-info">
-                {isSquad && <span className="om-team-tag">{entry.teamName}</span>}
-                <span className="name">{entry.name}</span>
+                {isSquad && (
+                  <span className="om-team-tag">
+                    <span className="om-tag-label">Team</span>
+                    <span className="om-tag-value">{entry.teamName}</span>
+                  </span>
+                )}
+                <span className="name">
+                  {isSquad ? (
+                    <>
+                      <span className="om-tag-label">Lead</span>
+                      <span className="om-tag-value">{entry.name}</span>
+                    </>
+                  ) : (
+                    entry.name
+                  )}
+                </span>
                 <span className="subtitle">{entry.subtitle}</span>
                 <span className="role">{entry.role}</span>
                 {isSquad && (

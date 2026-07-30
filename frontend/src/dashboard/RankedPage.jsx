@@ -42,6 +42,7 @@ function mapApprovedTeam(apiTeam) {
     name: apiTeam.name,
     score,
     scoreLabel: apiTeam.scoreLabel || formatScore(score),
+    isWinner: Boolean(apiTeam.isWinner),
     leaderId: leaderEmail,
     members: (apiTeam.members || []).map((member) => ({
       id: member.email,
@@ -140,10 +141,16 @@ export default function RankedPage() {
         const approved = await api.getTeams({ state: 'APPROVED' });
         if (cancelled) return;
 
-        const qualified = (approved || [])
-          .map(mapApprovedTeam)
+        const mapped = (approved || []).map(mapApprovedTeam);
+        const qualified = mapped
           .filter((team) => team.memberCount === SQUAD_SIZE)
           .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+        // Keep declared winner even if roster size filter would hide them
+        const winner = mapped.find((t) => t.isWinner);
+        if (winner && !qualified.some((t) => t.id === winner.id)) {
+          qualified.unshift(winner);
+        }
 
         lastRankedTeams = qualified;
         setTeams(qualified);
@@ -166,6 +173,12 @@ export default function RankedPage() {
     [teams]
   );
 
+  const winnerTeam = useMemo(() => teams.find((t) => t.isWinner) || null, [teams]);
+  const podiumSlots = useMemo(
+    () => (winnerTeam ? slotsFromTeam(winnerTeam) : PODIUM_SLOTS),
+    [winnerTeam]
+  );
+
   return (
     <div className="rk-shell cq-shell">
       <div className="cq-bg" />
@@ -179,9 +192,16 @@ export default function RankedPage() {
             <div className="rk-section-head">
               <span className="rk-eyebrow">// Final Evaluation</span>
               <h2>Results Podium</h2>
-              <p>Placements stay locked until the final evaluation is declared.</p>
+              {winnerTeam ? (
+                <>
+                  <p className="rk-winner-name">{winnerTeam.name}</p>
+                  <p>Declared winner of the sprint evaluation.</p>
+                </>
+              ) : (
+                <p>Placements stay locked until the final evaluation is declared.</p>
+              )}
             </div>
-            <RosterGrid slots={PODIUM_SLOTS} emptyLabel="TBD" />
+            <RosterGrid slots={podiumSlots} emptyLabel="TBD" />
           </div>
         </section>
 

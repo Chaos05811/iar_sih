@@ -702,6 +702,7 @@
     .brand {
       display: flex;
       align-items: center;
+      gap: 10px;
       font-family: 'Bebas Neue', var(--f-display), sans-serif;
       font-size: 22px;
       letter-spacing: 2px;
@@ -709,6 +710,29 @@
       text-transform: uppercase;
       line-height: 1;
       text-decoration: none;
+    }
+
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      object-fit: contain;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .brand-iar {
+      font-size: 22px;
+      letter-spacing: 0.14em;
+      color: var(--paper);
+      white-space: nowrap;
+    }
+
+    .brand-sep {
+      width: 1px;
+      height: 22px;
+      background: color-mix(in srgb, var(--line) 80%, transparent);
+      margin: 0 2px;
+      flex-shrink: 0;
     }
 
     .brand-mark {
@@ -1646,6 +1670,24 @@
         display: none;
       }
 
+      .brand {
+        font-size: 18px;
+        gap: 8px;
+      }
+
+      .brand-logo {
+        width: 34px;
+        height: 34px;
+      }
+
+      .brand-iar {
+        font-size: 18px;
+      }
+
+      .brand-sep {
+        height: 18px;
+      }
+
       .rules-grid {
         grid-template-columns: 1fr;
       }
@@ -1658,6 +1700,25 @@
     @media (max-width:600px) {
       .hero-title {
         font-size: clamp(2.4rem, 13vw, 3.4rem);
+      }
+
+      .brand {
+        font-size: 14px;
+        gap: 6px;
+        letter-spacing: 1px;
+      }
+
+      .brand-logo {
+        width: 28px;
+        height: 28px;
+      }
+
+      .brand-iar {
+        font-size: 14px;
+      }
+
+      .brand-sep {
+        height: 14px;
       }
 
       .hero-title .row {

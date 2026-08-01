@@ -363,12 +363,21 @@ export default function MainMenu() {
         <button
           type="button"
           className="mm-brand hoverable"
-          title="Home"
+          title="IAR — Home"
           onClick={() => {
             setActiveTab('home');
             setNotifOpen(true);
           }}
         >
+          <img
+            src="/iarlogo1.png"
+            alt="Institute of Advanced Research"
+            className="mm-brand-logo"
+            width="44"
+            height="44"
+          />
+          <span className="mm-brand-iar">IAR</span>
+          <span className="mm-brand-sep" aria-hidden="true" />
           <span className="mm-brand-mark">//</span>
           SIH SPRINT
           <span className="mm-brand-year"> 2026</span>

@@ -19,7 +19,13 @@ let s3Client: S3Client | null = null;
 
 function getS3() {
   if (!s3Client) {
-    s3Client = new S3Client({ region: env.AWS_REGION });
+    // WHEN_REQUIRED: newer SDK defaults add checksum headers that break browser
+    // PUT to a presigned URL (client only sends Content-Type).
+    s3Client = new S3Client({
+      region: env.AWS_REGION,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED"
+    });
   }
   return s3Client;
 }

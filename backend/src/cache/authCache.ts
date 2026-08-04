@@ -52,3 +52,13 @@ export function invalidateUser(email: string): void {
 export function invalidateUsers(emails: string[]): void {
   for (const email of emails) invalidateUser(email);
 }
+
+/** Drop cached ID-token lookups for this email (after admin delete / revoke). */
+export function invalidateTokensForEmail(email: string): void {
+  const target = String(email).trim().toLowerCase();
+  const dead: string[] = [];
+  tokenCache.forEach((value, key) => {
+    if (String(value.email).trim().toLowerCase() === target) dead.push(key);
+  });
+  for (const key of dead) tokenCache.delete(key);
+}

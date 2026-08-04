@@ -33,6 +33,7 @@ import {
 import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
 import { invalidateUsers } from "../../cache/authCache.js";
+import { revokeAndDeleteAuthUser } from "../../utils/firebaseAuthUsers.js";
 import { invalidateAnnouncements, invalidateDirectoryCaches, invalidateProblemStatements } from "../../cache/listCache.js";
 import { releaseTeamName } from "../../utils/teamNames.js";
 import { createPresentationDownloadUrl } from "../../utils/storage.js";
@@ -608,6 +609,10 @@ adminRouter.delete(
       if (destroyedTeamId) invalidateSquadCache(notifyEmails, [destroyedTeamId]);
       else invalidateSquadCache(notifyEmails);
       bustDirectory();
+
+      // Remove Auth account + revoke sessions (after Firestore commit).
+      await revokeAndDeleteAuthUser(targetEmail);
+
       void pushLiveBundle(notifyEmails.filter((e) => e !== targetEmail));
       sendData(res, { email: targetEmail, deleted: true });
     } catch (error) {

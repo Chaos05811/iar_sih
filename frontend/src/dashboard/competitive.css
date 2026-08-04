@@ -1349,23 +1349,88 @@
     gap: clamp(8px, 1.4vw, 14px);
   }
   .cq-title-block {
-    display: none;
+    display: flex;
+    max-width: min(52vw, 280px);
+    pointer-events: auto;
+  }
+  .cq-title-block .eyebrow {
+    font-size: 0.52rem;
+    letter-spacing: 0.16em;
+  }
+  .cq-title-block h1 {
+    font-size: 1.05rem;
+    letter-spacing: 0.06em;
+    padding-bottom: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .cq-title-block h1::after {
+    width: 32px;
   }
   .cq-topbar-right {
     max-width: none;
   }
 }
 @media (max-width: 640px) {
+  .cq-title-block {
+    max-width: min(48vw, 200px);
+  }
+  .cq-title-block .eyebrow {
+    display: none;
+  }
+  .cq-title-block h1 {
+    font-size: 0.95rem;
+  }
+  .cq-title-edit-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .cq-body {
+    min-width: 0;
+    overflow-x: hidden;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
   .cq-roster {
     min-height: min(46vh, 400px);
-    gap: 8px;
+    gap: 10px;
+    justify-content: flex-start;
+    align-items: flex-end;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    padding: 12px 14px 20px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
+
+  .cq-roster::-webkit-scrollbar {
+    width: 0 !important;
+    height: 0 !important;
+    display: none !important;
+  }
+
+  .cq-slot--lg {
+    width: 118px;
+  }
+
   .cq-slot--md {
+    width: 106px;
     transform: translateY(6px);
   }
+
   .cq-slot--sm {
+    width: 96px;
     transform: translateY(10px);
   }
+
   .cq-party-count .label {
     display: none;
   }

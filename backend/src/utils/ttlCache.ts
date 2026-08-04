@@ -28,6 +28,18 @@ export class TtlCache<V> {
     this.store.clear();
   }
 
+  /** Live entries (skips expired). */
+  forEach(fn: (value: V, key: string) => void): void {
+    const now = Date.now();
+    for (const [key, entry] of this.store) {
+      if (now > entry.expiresAt) {
+        this.store.delete(key);
+        continue;
+      }
+      fn(entry.value, key);
+    }
+  }
+
   /** Drop expired entries opportunistically. */
   prune(): void {
     const now = Date.now();

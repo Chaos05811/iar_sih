@@ -1,4 +1,5 @@
 import { auth } from './firebase';
+import { forceEndSession, isSessionRevokedError } from './sessionEnd';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000';
 
@@ -10,7 +11,17 @@ export async function apiRequest(path, options = {}) {
 
   const user = auth.currentUser;
   if (user) {
-    headers.Authorization = `Bearer ${await user.getIdToken()}`;
+    try {
+      headers.Authorization = `Bearer ${await user.getIdToken()}`;
+    } catch (tokenError) {
+      if (isSessionRevokedError(tokenError)) {
+        void forceEndSession('/');
+      }
+      const error = new Error(tokenError?.message || 'Session expired.');
+      error.code = tokenError?.code;
+      error.status = 401;
+      throw error;
+    }
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -25,6 +36,9 @@ export async function apiRequest(path, options = {}) {
     const error = new Error(message);
     error.code = payload?.error?.code;
     error.status = response.status;
+    if (response.status === 401 && isSessionRevokedError(error)) {
+      void forceEndSession('/');
+    }
     throw error;
   }
 

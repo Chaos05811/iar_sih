@@ -58,7 +58,7 @@ export async function authenticateSocket(socket: Socket): Promise<SocketAuthData
       email = cached.email;
       firebaseUid = cached.uid;
     } else {
-      const decoded = await getFirebaseAdmin().auth().verifyIdToken(token);
+      const decoded = await getFirebaseAdmin().auth().verifyIdToken(token, true);
       if (!decoded.email) {
         throw new Error("Firebase token is missing an email.");
       }

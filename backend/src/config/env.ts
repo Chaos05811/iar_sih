@@ -25,7 +25,12 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  MAIL_FROM_NAME: z.string().optional()
+  MAIL_FROM_NAME: z.string().optional(),
+  AWS_REGION: z.string().default("ap-south-1"),
+  AWS_S3_BUCKET: z.string().default("sih-2026"),
+  /** Local/dev only — prod EC2 should use the instance IAM role (default credential chain). */
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional()
 });
 
 export const env = envSchema.parse(process.env);

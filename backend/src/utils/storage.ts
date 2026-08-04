@@ -1,6 +1,13 @@
-import { getStorage } from "firebase-admin/storage";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { env } from "../config/env.js";
 
-const BUCKET_NAME = "iar-sih.firebasestorage.app";
 export const MAX_PRESENTATION_BYTES = 25 * 1024 * 1024;
 
 const ALLOWED_PRESENTATION_MIME = new Set([
@@ -8,8 +15,23 @@ const ALLOWED_PRESENTATION_MIME = new Set([
   "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 ]);
 
-export function presentationBucket() {
-  return getStorage().bucket(BUCKET_NAME);
+let s3Client: S3Client | null = null;
+
+function getS3() {
+  if (!s3Client) {
+    // WHEN_REQUIRED: newer SDK defaults add checksum headers that break browser
+    // PUT to a presigned URL (client only sends Content-Type).
+    s3Client = new S3Client({
+      region: env.AWS_REGION,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED"
+    });
+  }
+  return s3Client;
+}
+
+function bucketName() {
+  return env.AWS_S3_BUCKET;
 }
 
 export function isAllowedPresentationMime(mimeType: string) {
@@ -27,33 +49,47 @@ export async function createPresentationUploadUrl(
 ) {
   const safeName = sanitizePresentationFileName(fileName);
   const storagePath = `teams/${teamId}/presentation/${Date.now()}-${safeName}`;
-  const file = presentationBucket().file(storagePath);
-  const [uploadUrl] = await file.getSignedUrl({
-    version: "v4",
-    action: "write",
-    expires: Date.now() + 15 * 60 * 1000,
-    contentType: mimeType
+  const command = new PutObjectCommand({
+    Bucket: bucketName(),
+    Key: storagePath,
+    ContentType: mimeType
   });
+  const uploadUrl = await getSignedUrl(getS3(), command, { expiresIn: 15 * 60 });
   return { uploadUrl, storagePath };
 }
 
 export async function createPresentationDownloadUrl(storagePath: string) {
-  const file = presentationBucket().file(storagePath);
-  const [downloadUrl] = await file.getSignedUrl({
-    version: "v4",
-    action: "read",
-    expires: Date.now() + 60 * 60 * 1000
+  const command = new GetObjectCommand({
+    Bucket: bucketName(),
+    Key: storagePath
   });
-  return downloadUrl;
+  return getSignedUrl(getS3(), command, { expiresIn: 60 * 60 });
 }
 
 export async function verifyPresentationFile(storagePath: string, maxBytes: number) {
-  const file = presentationBucket().file(storagePath);
-  const [meta] = await file.getMetadata();
-  const size = Number(meta.size || 0);
-  return size > 0 && size <= maxBytes;
+  try {
+    const meta = await getS3().send(
+      new HeadObjectCommand({
+        Bucket: bucketName(),
+        Key: storagePath
+      })
+    );
+    const size = Number(meta.ContentLength ?? 0);
+    return size > 0 && size <= maxBytes;
+  } catch {
+    return false;
+  }
 }
 
 export async function deletePresentationFile(storagePath: string) {
-  await presentationBucket().file(storagePath).delete({ ignoreNotFound: true });
+  try {
+    await getS3().send(
+      new DeleteObjectCommand({
+        Bucket: bucketName(),
+        Key: storagePath
+      })
+    );
+  } catch {
+    // ignore missing / delete errors (same spirit as GCS ignoreNotFound)
+  }
 }

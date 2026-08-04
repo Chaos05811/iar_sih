@@ -237,7 +237,7 @@ export default function SignUp({ onSubmit, onSwitchToSignIn }) {
         </label>
 
         <label className="va-field">
-          <span className="va-label">White College Mail ID</span>
+          <span className="va-label"> College Mail ID</span>
           <input
             className="va-input"
             type="email"

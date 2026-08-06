@@ -1,0 +1,145 @@
+/* Copied/adapted from standalone maintenance/index.html — keep light */
+
+.va-shell {
+  --va-red: #ff4655;
+  --va-white: #ece8e1;
+  --va-gray: #8a96a3;
+  --va-panel: rgba(15, 25, 35, 0.72);
+
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  background: #0f1923 url('./auth-background.jpg') center / cover no-repeat;
+  font-family: 'Rajdhani', sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 24px;
+  overflow: hidden;
+}
+
+.va-stage {
+  width: 100%;
+  max-width: 440px;
+  margin-right: clamp(40px, 6vw, 100px);
+}
+
+.va-panel {
+  position: relative;
+  background: var(--va-panel);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  clip-path: polygon(
+    28px 0,
+    100% 0,
+    100% calc(100% - 28px),
+    calc(100% - 28px) 100%,
+    0 100%,
+    0 28px
+  );
+  border: 1px solid rgba(236, 232, 225, 0.08);
+  padding: 40px 36px 36px;
+}
+
+.va-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 60px;
+  height: 4px;
+  background: var(--va-red);
+}
+
+.va-panel-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.va-panel-tab {
+  width: 10px;
+  height: 10px;
+  background: var(--va-red);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.va-panel-eyebrow {
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--va-gray);
+  text-transform: uppercase;
+}
+
+.va-title {
+  font-family: 'Bebas Neue', 'Rajdhani', sans-serif;
+  font-size: 42px;
+  letter-spacing: 3px;
+  color: var(--va-white);
+  margin: 0 0 6px;
+  line-height: 1;
+}
+
+.va-subtitle {
+  font-size: 14px;
+  color: var(--va-gray);
+  margin: 0 0 28px;
+  letter-spacing: 0.3px;
+}
+
+.va-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.va-message {
+  background: rgba(255, 255, 255, 0.03);
+  border: none;
+  border-bottom: 2px solid rgba(236, 232, 225, 0.18);
+  color: var(--va-white);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  line-height: 1.55;
+  padding: 14px 4px 16px;
+  margin: 0;
+}
+
+.va-message strong {
+  color: var(--va-red);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.va-hint {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--va-gray);
+}
+
+@media (max-width: 768px) {
+  .va-shell {
+    justify-content: center;
+  }
+  .va-stage {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .va-title {
+    font-size: 34px;
+  }
+  .va-panel {
+    padding: 30px 22px 26px;
+  }
+}

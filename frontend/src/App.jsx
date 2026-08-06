@@ -20,6 +20,10 @@ import { api } from './lib/api';
 import { cacheProfile, clearCachedSession, readCachedProfile, routeAfterAuth } from './lib/authSession';
 import { seedMyTeamFromProfile } from './dashboard/teamStore';
 import { ensureLiveSocket } from './lib/liveTeam';
+/* === MAINTENANCE CONNECTIONS (remove both after maintenance) === */
+import { MAINTENANCE_ENABLED } from './maintenance/enabled';
+import MaintenancePage from './maintenance/MaintenancePage';
+/* === end maintenance imports === */
 
 async function upsertProfileFromSignup(data, email) {
   return api.createProfile({
@@ -228,6 +232,18 @@ function RootRoute() {
 }
 
 export default function App() {
+  /* === MAINTENANCE GATE (connection #2) — delete this whole if-block to go live === */
+  if (MAINTENANCE_ENABLED) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="*" element={<MaintenancePage />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
+  /* === end maintenance gate === */
+
   return (
     <BrowserRouter>
       <AmbientEffects />

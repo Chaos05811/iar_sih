@@ -11,7 +11,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       /* ---------------------------------------------------------
          ⚙️ EVENT CONFIG — edit these for your actual event
          --------------------------------------------------------- */
-      var EVENT_DATE = new Date('2026-09-19T09:00:00+05:30');
+      var EVENT_DATE = new Date('2026-08-20T10:00:00+05:30');
 
       /* ---------------------------------------------------------
          PRELOADER
@@ -49,17 +49,45 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       }
 
       /* ---------------------------------------------------------
-         COUNTDOWN — held at 00:00:00:00 until the date is announced
+         COUNTDOWN — to 20 Aug 2026, 10:00 AM IST
          --------------------------------------------------------- */
       var elDays = document.getElementById('cdDays');
       var elHours = document.getElementById('cdHours');
       var elMins = document.getElementById('cdMins');
       var elSecs = document.getElementById('cdSecs');
+      var countdownIntervalId = null;
 
-      elDays.textContent = '00';
-      elHours.textContent = '00';
-      elMins.textContent = '00';
-      elSecs.textContent = '00';
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function tickCountdown() {
+        if (!elDays || !elHours || !elMins || !elSecs) return;
+        var diff = EVENT_DATE.getTime() - Date.now();
+        if (diff <= 0) {
+          elDays.textContent = '00';
+          elHours.textContent = '00';
+          elMins.textContent = '00';
+          elSecs.textContent = '00';
+          if (countdownIntervalId) {
+            clearInterval(countdownIntervalId);
+            countdownIntervalId = null;
+          }
+          return;
+        }
+        var totalSecs = Math.floor(diff / 1000);
+        var days = Math.floor(totalSecs / 86400);
+        var hours = Math.floor((totalSecs % 86400) / 3600);
+        var mins = Math.floor((totalSecs % 3600) / 60);
+        var secs = totalSecs % 60;
+        elDays.textContent = pad2(days);
+        elHours.textContent = pad2(hours);
+        elMins.textContent = pad2(mins);
+        elSecs.textContent = pad2(secs);
+      }
+
+      tickCountdown();
+      countdownIntervalId = setInterval(tickCountdown, 1000);
 
       /* ---------------------------------------------------------
          SCROLL REVEALS
@@ -308,6 +336,10 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       if (footerRegisterBtn) footerRegisterBtn.addEventListener('click', goRegister);
 
   return function cleanup() {
+    if (countdownIntervalId) {
+      clearInterval(countdownIntervalId);
+      countdownIntervalId = null;
+    }
     if (mapIntervalId) {
       clearInterval(mapIntervalId);
       mapIntervalId = null;

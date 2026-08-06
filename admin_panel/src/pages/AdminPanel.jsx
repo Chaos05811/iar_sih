@@ -782,6 +782,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                       <th>Name</th>
                       <th>Email</th>
                       <th>Role</th>
+                      <th>Gender</th>
                       <th>Branch</th>
                       <th>Sem</th>
                       <th>Team</th>
@@ -798,6 +799,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         <td>
                           <RoleBadge role={user.role} />
                         </td>
+                        <td>{user.gender || "—"}</td>
                         <td>{user.branch || user.dept || "—"}</td>
                         <td>{user.sem ?? "—"}</td>
                         <td>

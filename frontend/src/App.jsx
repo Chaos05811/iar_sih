@@ -20,6 +20,7 @@ import { api } from './lib/api';
 import { cacheProfile, clearCachedSession, readCachedProfile, routeAfterAuth } from './lib/authSession';
 import { seedMyTeamFromProfile } from './dashboard/teamStore';
 import { ensureLiveSocket } from './lib/liveTeam';
+import { forceEndSession, isSessionRevokedError } from './lib/sessionEnd';
 /* === MAINTENANCE CONNECTIONS (remove both after maintenance) === */
 import { MAINTENANCE_ENABLED } from './maintenance/enabled';
 import MaintenancePage from './maintenance/MaintenancePage';
@@ -42,11 +43,21 @@ async function hydrateSession(firebaseUser) {
     return null;
   }
   try {
+    // Force refresh so revoked tokens fail promptly after admin delete.
+    await firebaseUser.getIdToken(true);
     const me = await api.getMe();
     cacheProfile(me);
     seedMyTeamFromProfile(me);
     return me;
-  } catch {
+  } catch (error) {
+    if (isSessionRevokedError(error) || error?.status === 401) {
+      // Auth/profile wiped while client still had a session.
+      // Skip during signup (Auth exists, no cached profile yet).
+      const hadProfile = Boolean(readCachedProfile()?.email);
+      if (hadProfile || isSessionRevokedError(error)) {
+        await forceEndSession('/');
+      }
+    }
     return null;
   }
 }

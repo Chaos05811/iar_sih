@@ -21,7 +21,7 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
           email: cached.email
         };
       } else {
-        const decoded = await getFirebaseAdmin().auth().verifyIdToken(token);
+        const decoded = await getFirebaseAdmin().auth().verifyIdToken(token, true);
         if (!decoded.email) {
           throw new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Firebase token is missing an email.");
         }
@@ -72,6 +72,18 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
 
     next();
   } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error ? String((error as { code: unknown }).code) : "";
+    if (
+      code === "auth/id-token-revoked" ||
+      code === "auth/user-disabled" ||
+      code === "auth/user-not-found" ||
+      code === "auth/argument-error"
+    ) {
+      console.error(`[auth] ${req.method} ${req.path} failed after ${Date.now() - started}ms`, error);
+      next(new HttpError(401, ERROR_CODES.UNAUTHORIZED, "Your session was revoked. Please sign in again."));
+      return;
+    }
     console.error(`[auth] ${req.method} ${req.path} failed after ${Date.now() - started}ms`, error);
     next(error);
   }

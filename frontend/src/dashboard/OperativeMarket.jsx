@@ -29,15 +29,21 @@ function normalizeGender(gender) {
   return g || 'unknown';
 }
 
-function agentArtFromId(agentCardId) {
-  if (agentCardId == null || agentCardId === '') return null;
-  const id = Number(agentCardId);
-  const agent = AGENTS.find((a) => a.id === id);
-  if (!agent) return null;
-  return {
-    card: agent.card,
-    color: agent.color,
-  };
+function agentArtFromIndex(i) {
+  const agent = AGENTS[Math.abs(Number(i) || 0) % AGENTS.length];
+  return { card: agent.card, color: agent.color };
+}
+
+/** Resolve player-card art; fall back so every open-world entry has an image. */
+function agentArtFromId(agentCardId, fallbackIndex = 0) {
+  if (agentCardId != null && agentCardId !== '') {
+    const id = Number(agentCardId);
+    if (Number.isFinite(id)) {
+      const agent = AGENTS.find((a) => a.id === id);
+      if (agent) return { card: agent.card, color: agent.color };
+    }
+  }
+  return agentArtFromIndex(fallbackIndex);
 }
 
 function mapIndividual(user, index, selfEmail) {
@@ -45,7 +51,7 @@ function mapIndividual(user, index, selfEmail) {
   if (selfEmail && email === selfEmail) return null;
   const branch = user.branch || user.dept || 'IAR';
   const sem = formatSem(user.sem);
-  const art = agentArtFromId(user.agentCardId);
+  const art = agentArtFromId(user.agentCardId, index);
   return {
     id: email || `solo-${index}`,
     name: user.name || email || 'Operative',
@@ -53,8 +59,8 @@ function mapIndividual(user, index, selfEmail) {
     role: [branch, sem].filter(Boolean).join(' · ') || 'Operative',
     kind: 'solo',
     gender: normalizeGender(user.gender),
-    cardSrc: art?.card || null,
-    accent: art?.color || null,
+    cardSrc: art.card,
+    accent: art.color,
   };
 }
 
@@ -67,7 +73,7 @@ function mapVacantTeam(team, index) {
   const leader = team.leader || {};
   const branch = leader.branch || leader.dept || 'IAR';
   const sem = formatSem(leader.sem);
-  const art = agentArtFromId(leader.agentCardId);
+  const art = agentArtFromId(leader.agentCardId, index);
   const memberNames = (team.members || [])
     .map((member) => member.name || member.email)
     .filter(Boolean);
@@ -84,8 +90,8 @@ function mapVacantTeam(team, index) {
     memberNames,
     open: true,
     kind: 'squad',
-    cardSrc: art?.card || null,
-    accent: art?.color || null,
+    cardSrc: art.card,
+    accent: art.color,
   };
 }
 
@@ -311,6 +317,10 @@ export default function OperativeMarket() {
               .filter(Boolean)
               .join(' ');
 
+            const cardArt = entry.cardSrc ? (
+              <img className="om-card-art" src={entry.cardSrc} alt="" draggable={false} />
+            ) : null;
+
             const cardInfo = (
               <div className="om-card-info">
                 {isSquad && (
@@ -352,9 +362,7 @@ export default function OperativeMarket() {
                     onClick={() => toggleSquadCard(entry.id)}
                     aria-expanded={isExpanded}
                   >
-                    {entry.cardSrc && (
-                      <img className="om-card-art" src={entry.cardSrc} alt="" draggable={false} />
-                    )}
+                    {cardArt}
                     {cardInfo}
                   </button>
                   {isExpanded && (
@@ -374,9 +382,7 @@ export default function OperativeMarket() {
                 key={entry.id}
                 style={entry.accent ? { '--om-card-accent': entry.accent } : undefined}
               >
-                {entry.cardSrc && (
-                  <img className="om-card-art" src={entry.cardSrc} alt="" draggable={false} />
-                )}
+                {cardArt}
                 {cardInfo}
               </article>
             );

@@ -134,7 +134,7 @@
       top: 0;
       left: 0;
       pointer-events: none;
-      z-index: 9998;
+      z-index: 10100;
       width: 26px;
       height: 26px;
       transform: translate(-50%, -50%);

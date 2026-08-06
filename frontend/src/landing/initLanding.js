@@ -11,7 +11,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       /* ---------------------------------------------------------
          ⚙️ EVENT CONFIG — edit these for your actual event
          --------------------------------------------------------- */
-      var EVENT_DATE = new Date('2026-08-20T10:00:00+05:30');
+      var EVENT_DATE = new Date('2026-08-19T10:00:00+05:30');
 
       /* ---------------------------------------------------------
          PRELOADER

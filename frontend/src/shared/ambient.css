@@ -17,7 +17,7 @@
   top: 0;
   left: 0;
   pointer-events: none;
-  z-index: 9998;
+  z-index: 10100;
   width: 26px;
   height: 26px;
   transform: translate(-50%, -50%);
@@ -129,7 +129,7 @@ body.cursor-hover .cursor-ring .cr-circle {
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 9997;
+  z-index: 10099;
   pointer-events: none;
   width: 10px;
   height: 10px;

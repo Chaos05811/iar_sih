@@ -1,5 +1,19 @@
+
 {
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+
+  "redirects": [
+
+    {
+
+      "source": "/(.*)",
+
+      "destination": "https://master.d192xk5uxysv16.amplifyapp.com/",
+
+      "permanent": false
+
+    }
+
   ]
+
 }
+

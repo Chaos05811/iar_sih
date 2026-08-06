@@ -40,6 +40,9 @@ export const api = {
     const query = state && state !== "ALL" ? `?state=${encodeURIComponent(state)}` : "";
     return apiRequest(`/admin/teams${query}`);
   },
+  getAdminTeam(teamId) {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}`);
+  },
   updateTeamStatus(teamId, body) {
     return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/status`, {
       method: "PATCH",

@@ -28,13 +28,28 @@ import {
   publicAnnouncement,
   publicIndividual,
   publicProblemStatement,
-  publicTeam
+  publicTeam,
+  publicTeamLight
 } from "../../utils/serializers.js";
 import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
 import { invalidateUsers } from "../../cache/authCache.js";
 import { revokeAndDeleteAuthUser } from "../../utils/firebaseAuthUsers.js";
-import { invalidateAnnouncements, invalidateDirectoryCaches, invalidateProblemStatements } from "../../cache/listCache.js";
+import {
+  beginAdminProblemStatementsFill,
+  beginAdminTeamsFill,
+  beginAdminUsersFill,
+  getCachedAdminProblemStatements,
+  getCachedAdminTeams,
+  getCachedAdminUsers,
+  invalidateAnnouncements,
+  invalidateDirectoryCaches,
+  invalidateDirectoryTeamCaches,
+  invalidateProblemStatements,
+  setCachedAdminProblemStatementsIfCurrent,
+  setCachedAdminTeamsIfCurrent,
+  setCachedAdminUsersIfCurrent
+} from "../../cache/listCache.js";
 import { releaseTeamName } from "../../utils/teamNames.js";
 import { createPresentationDownloadUrl } from "../../utils/storage.js";
 import {
@@ -61,8 +76,13 @@ export const adminRouter = Router();
 
 adminRouter.use(authMiddleware, requireUser, requireRole("ADMIN"));
 
-function filterByState(team: TeamDoc, state?: TeamState) {
-  return state ? deriveTeamState(team) === state : true;
+function filterByState(team: { state?: TeamState } | TeamDoc, state?: TeamState) {
+  if (!state) return true;
+  const derived =
+    "state" in team && team.state
+      ? team.state
+      : deriveTeamState(team as TeamDoc);
+  return derived === state;
 }
 
 function bustDirectory() {
@@ -121,24 +141,54 @@ adminRouter.get("/admin/teams", validate({ query: adminTeamsQuerySchema }), asyn
   try {
     const query = req.query as unknown as { state?: TeamState; status?: TeamState };
     const requestedState = query.state ?? query.status;
+
+    const cached = getCachedAdminTeams<ReturnType<typeof publicTeamLight>[]>();
+    if (cached) {
+      sendData(
+        res,
+        cached
+          .filter((team) => filterByState(team, requestedState))
+          .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name))
+      );
+      return;
+    }
+
+    const epoch = beginAdminTeamsFill();
     const snapshot = await teamsCollection.get();
-    const teams = snapshot.docs
+    const all = snapshot.docs
       .map(teamFromSnap)
       .filter((team): team is TeamDoc => Boolean(team))
-      .filter((team) => filterByState(team, requestedState));
-    const hydrated = await Promise.all(teams.map((team) => hydrateTeam(team)));
+      .map(publicTeamLight)
+      .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name));
+
+    setCachedAdminTeamsIfCurrent(epoch, all);
 
     sendData(
       res,
-      hydrated
-        .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name))
-        .map(publicTeam)
+      all.filter((team) => filterByState(team, requestedState))
     );
   } catch (error) {
     next(error);
   }
 });
 
+adminRouter.get(
+  "/admin/teams/:id",
+  validate({ params: adminTeamParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const team = teamFromSnap(await teamsCollection.doc(id).get());
+      if (!team) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+      }
+      const hydrated = await hydrateTeam(team);
+      sendData(res, publicTeam(hydrated));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 adminRouter.patch(
   "/admin/teams/:id/status",
   validate({ params: adminTeamParamsSchema, body: updateTeamStatusSchema }),
@@ -194,9 +244,9 @@ adminRouter.patch(
         void emailTeamStatusChange(leaderEmail, "APPROVED", teamName).catch(() => undefined);
       }
 
+      invalidateDirectoryTeamCaches();
       const updated = await hydrateTeam(teamFromSnap(await teamsCollection.doc(id).get())!);
       sendData(res, publicTeam(updated));
-      invalidateDirectoryCaches();
       void pushSquadToTeam(id, [], updated);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
@@ -231,9 +281,9 @@ adminRouter.patch(
         known = { ...team, score };
       });
 
+      invalidateDirectoryTeamCaches();
       const updated = await hydrateTeam(known!);
       sendData(res, publicTeam(updated));
-      invalidateDirectoryCaches();
       void pushSquadToTeam(id, [], known);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
@@ -279,9 +329,9 @@ adminRouter.patch(
         known = { ...team, isWinner };
       });
 
+      invalidateDirectoryTeamCaches();
       const updated = await hydrateTeam(known!);
       sendData(res, publicTeam(updated));
-      invalidateDirectoryCaches();
       void pushSquadToTeam(id, [], known);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
@@ -323,10 +373,10 @@ adminRouter.delete(
         destroyTeamInTx(tx, team, memberSnaps, pendingRequests, now, { notifyDeleted: true });
       });
 
+      bustDirectory();
       sendData(res, { id: teamId, name: deletedTeamName, deleted: true });
       invalidateUsers(notifyEmails);
       invalidateSquadCache(notifyEmails, [teamId]);
-      bustDirectory();
       void pushLiveBundle(notifyEmails);
     } catch (error) {
       next(error);
@@ -453,15 +503,46 @@ adminRouter.post(
 adminRouter.get("/admin/users", validate({ query: adminUsersQuerySchema }), async (req, res, next) => {
   try {
     const query = req.query as unknown as { role?: Role; q?: string };
-    const snapshot = await usersCollection.get();
-    let users = snapshot.docs
-      .map(userFromSnap)
-      .filter((user): user is UserDoc => Boolean(user));
 
+    type AdminUserRow = ReturnType<typeof publicAdminUser> & {
+      teamCode: string | null;
+      teamName: string | null;
+    };
+
+    let allUsers = getCachedAdminUsers<AdminUserRow[]>();
+    if (!allUsers) {
+      const epoch = beginAdminUsersFill();
+      const snapshot = await usersCollection.get();
+      const users = snapshot.docs
+        .map(userFromSnap)
+        .filter((user): user is UserDoc => Boolean(user));
+
+      const teamsSnap = await teamsCollection.get();
+      const teamById = new Map(
+        teamsSnap.docs.map((doc) => {
+          const team = teamFromSnap(doc);
+          return [doc.id, team] as const;
+        })
+      );
+
+      allUsers = users
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((user) => {
+          const team = user.teamId ? teamById.get(user.teamId) : null;
+          return {
+            ...publicAdminUser(user),
+            teamCode: team?.teamCode ?? null,
+            teamName: team?.name ?? null
+          };
+        });
+
+      setCachedAdminUsersIfCurrent(epoch, allUsers);
+    }
+
+    let users = allUsers;
     if (query.role) {
       users = users.filter((user) => user.role === query.role);
     }
-
     if (query.q) {
       const needle = query.q.trim().toLowerCase();
       users = users.filter(
@@ -472,27 +553,7 @@ adminRouter.get("/admin/users", validate({ query: adminUsersQuerySchema }), asyn
       );
     }
 
-    const teamsSnap = await teamsCollection.get();
-    const teamById = new Map(
-      teamsSnap.docs.map((doc) => {
-        const team = teamFromSnap(doc);
-        return [doc.id, team] as const;
-      })
-    );
-
-    sendData(
-      res,
-      users
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((user) => {
-          const team = user.teamId ? teamById.get(user.teamId) : null;
-          return {
-            ...publicAdminUser(user),
-            teamCode: team?.teamCode ?? null,
-            teamName: team?.name ?? null
-          };
-        })
-    );
+    sendData(res, users);
   } catch (error) {
     next(error);
   }
@@ -693,10 +754,18 @@ adminRouter.post("/admin/announcements", validate({ body: announcementSchema }),
 
 adminRouter.get("/admin/problem-statements", async (_req, res, next) => {
   try {
+    const cached = getCachedAdminProblemStatements<ReturnType<typeof publicProblemStatement>[]>();
+    if (cached) {
+      sendData(res, cached);
+      return;
+    }
+
+    const epoch = beginAdminProblemStatementsFill();
     const snapshot = await problemStatementsCollection.orderBy("createdAt", "desc").get();
     const items = snapshot.docs.map((doc) =>
       publicProblemStatement({ id: doc.id, ...(doc.data() as Omit<ProblemStatementDoc, "id">) })
     );
+    setCachedAdminProblemStatementsIfCurrent(epoch, items);
     sendData(res, items);
   } catch (error) {
     next(error);
@@ -757,6 +826,9 @@ adminRouter.delete(
       const clearedTeams = await clearTeamsWithProblemStatement(id);
       await ref.delete();
       invalidateProblemStatements();
+      if (clearedTeams.length) {
+        invalidateDirectoryTeamCaches();
+      }
       for (const team of clearedTeams) {
         seedTeamCache(team);
         void pushSquadToTeam(team.id, team.memberEmails, team);
@@ -855,6 +927,7 @@ adminRouter.post(
       }
 
       const updated = await clearTeamChallengeSubmission(team);
+      invalidateDirectoryTeamCaches();
       const hydrated = await hydrateTeam(updated);
       seedTeamCache(updated);
       sendData(res, publicTeam(hydrated));

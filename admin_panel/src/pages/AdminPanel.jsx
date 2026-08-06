@@ -138,12 +138,13 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [teamFilter, setTeamFilter] = useState("PENDING");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [userQuery, setUserQuery] = useState("");
-  const [teams, setTeams] = useState([]);
-  const [approvedTeams, setApprovedTeams] = useState([]);
+  const [allTeams, setAllTeams] = useState([]);
   const [users, setUsers] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [problems, setProblems] = useState([]);
   const [selectedTeamId, setSelectedTeamId] = useState(null);
+  const [selectedTeam, setSelectedTeam] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [rejectMode, setRejectMode] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [scoreDrafts, setScoreDrafts] = useState({});
@@ -158,14 +159,19 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const selectedTeam = useMemo(
-    () => teams.find((t) => t.id === selectedTeamId) ?? teams[0] ?? null,
-    [selectedTeamId, teams]
+  const teams = useMemo(() => {
+    if (teamFilter === "ALL") return allTeams;
+    return allTeams.filter((t) => t.state === teamFilter);
+  }, [allTeams, teamFilter]);
+
+  const approvedTeams = useMemo(
+    () => allTeams.filter((t) => t.state === "APPROVED"),
+    [allTeams]
   );
 
   const pendingCount = useMemo(
-    () => teams.filter((t) => t.state === "PENDING").length,
-    [teams]
+    () => allTeams.filter((t) => t.state === "PENDING").length,
+    [allTeams]
   );
 
   const draftProblemCount = useMemo(
@@ -173,36 +179,58 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     [problems]
   );
 
+  const mergeTeamLocal = useCallback((updated) => {
+    if (!updated?.id) return;
+    setAllTeams((cur) => {
+      const idx = cur.findIndex((t) => t.id === updated.id);
+      if (idx < 0) return [...cur, updated];
+      const next = [...cur];
+      next[idx] = { ...next[idx], ...updated };
+      return next;
+    });
+    setSelectedTeam((cur) => (cur?.id === updated.id ? { ...cur, ...updated } : cur));
+    if (updated.state === "APPROVED") {
+      setScoreDrafts((d) => ({
+        ...d,
+        [updated.id]: d[updated.id] ?? String(updated.score ?? 0)
+      }));
+    }
+  }, []);
+
   const loadCore = useCallback(
     async (overrides = {}) => {
-      const nextTeamFilter = overrides.teamFilter ?? teamFilter;
       const nextRoleFilter = overrides.roleFilter ?? roleFilter;
       const nextQuery = overrides.userQuery !== undefined ? overrides.userQuery : userQuery;
+      const nextTeamFilter = overrides.teamFilter ?? teamFilter;
 
       setLoading(true);
       setError("");
       try {
-        const [teamData, approved, userData, news, ps] = await Promise.all([
-          api.getAdminTeams(nextTeamFilter),
-          api.getAdminTeams("APPROVED"),
+        const [teamData, userData, news, ps] = await Promise.all([
+          api.getAdminTeams(),
           api.getUsers({ role: nextRoleFilter, q: nextQuery }),
           api.getAnnouncements(),
           api.getProblemStatements()
         ]);
-        setTeams(teamData);
-        setApprovedTeams(approved);
+        setAllTeams(teamData);
         setUsers(userData);
         setAnnouncements(news);
         setProblems(ps);
         setSelectedTeamId((current) => {
           if (teamData.some((t) => t.id === current)) return current;
-          return teamData[0]?.id ?? null;
+          const filtered =
+            nextTeamFilter === "ALL"
+              ? teamData
+              : teamData.filter((t) => t.state === nextTeamFilter);
+          return filtered[0]?.id ?? null;
         });
         setScoreDrafts((prev) => {
           const next = { ...prev };
-          approved.forEach((t) => {
-            if (next[t.id] === undefined) next[t.id] = String(t.score ?? 0);
-          });
+          teamData
+            .filter((t) => t.state === "APPROVED")
+            .forEach((t) => {
+              if (next[t.id] === undefined) next[t.id] = String(t.score ?? 0);
+            });
           return next;
         });
       } catch (err) {
@@ -211,18 +239,51 @@ export default function AdminPanel({ adminUser, onSignOut }) {
         setLoading(false);
       }
     },
-    [teamFilter, roleFilter, userQuery]
+    [roleFilter, userQuery, teamFilter]
   );
 
   useEffect(() => {
     loadCore();
-    // Reload when team/role filters change — search is explicit via form submit
+    // Initial load + role filter changes (users). Team filter is in-memory only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teamFilter, roleFilter]);
+  }, [roleFilter]);
+
+  useEffect(() => {
+    setSelectedTeamId((current) => {
+      if (teams.some((t) => t.id === current)) return current;
+      return teams[0]?.id ?? null;
+    });
+  }, [teamFilter, teams]);
 
   useEffect(() => {
     setRejectMode(false);
     setFeedback("");
+    if (!selectedTeamId) {
+      setSelectedTeam(null);
+      setDetailLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDetailLoading(true);
+    api
+      .getAdminTeam(selectedTeamId)
+      .then((team) => {
+        if (!cancelled) setSelectedTeam(team);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSelectedTeam(null);
+          setError(err.message || "Failed to load team details.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [selectedTeamId]);
 
   async function flash(fn) {
@@ -242,10 +303,12 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     if (!team || team.state !== "PENDING") return;
     await flash(async () => {
       const updated = await api.updateTeamStatus(team.id, { status: "APPROVED" });
+      mergeTeamLocal(updated);
+      setSelectedTeam(updated);
       setNotice(`${updated.name} approved.`);
       setTeamFilter("APPROVED");
-      await loadCore({ teamFilter: "APPROVED" });
       setSelectedTeamId(updated.id);
+      await loadCore({ teamFilter: "APPROVED" });
     });
   }
 
@@ -262,12 +325,14 @@ export default function AdminPanel({ adminUser, onSignOut }) {
         status: "REJECTED",
         feedback: text
       });
+      mergeTeamLocal(updated);
+      setSelectedTeam(updated);
       setNotice(`${updated.name} rejected. Leader notified.`);
       setFeedback("");
       setRejectMode(false);
       setTeamFilter("REJECTED");
-      await loadCore({ teamFilter: "REJECTED" });
       setSelectedTeamId(updated.id);
+      await loadCore({ teamFilter: "REJECTED" });
     });
   }
 
@@ -280,6 +345,8 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     }
     await flash(async () => {
       const updated = await api.updateTeamScore(teamId, { score: Math.floor(score) });
+      mergeTeamLocal(updated);
+      setSelectedTeam(updated);
       setNotice(`Score set for ${updated.name}: ${updated.scoreLabel}.`);
       await loadCore();
     });
@@ -304,6 +371,15 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     }
     await flash(async () => {
       const updated = await api.updateTeamWinner(team.id, { isWinner });
+      mergeTeamLocal(updated);
+      if (isWinner) {
+        setAllTeams((cur) =>
+          cur.map((t) =>
+            t.id === updated.id ? { ...t, ...updated } : { ...t, isWinner: false }
+          )
+        );
+      }
+      setSelectedTeam(updated);
       setNotice(
         isWinner
           ? `${updated.name} declared as winner — now on the Results Podium.`
@@ -332,10 +408,12 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       return;
     }
     await flash(async () => {
-      await api.resetTeamProblemStatement(team.id);
+      const updated = await api.resetTeamProblemStatement(team.id);
+      mergeTeamLocal(updated);
+      setSelectedTeam(updated);
       setNotice(`${team.name} can select a problem statement again.`);
-      await loadCore();
       setSelectedTeamId(team.id);
+      await loadCore();
     });
   }
 
@@ -344,6 +422,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     if (!window.confirm(`Delete team "${team.name}"? All members become lone wolves.`)) return;
     await flash(async () => {
       await api.deleteTeam(team.id);
+      setAllTeams((cur) => cur.filter((t) => t.id !== team.id));
+      setSelectedTeam((cur) => (cur?.id === team.id ? null : cur));
+      setSelectedTeamId((cur) => (cur === team.id ? null : cur));
       setNotice(`Team ${team.name} deleted.`);
       await loadCore();
     });
@@ -366,12 +447,14 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     }
     await flash(async () => {
       const updated = await api.removeTeamMember(team.id, member.email);
+      mergeTeamLocal(updated);
+      setSelectedTeam(updated);
       setNotice(
         `Removed ${member.name}. Team is now ${updated.state || "DRAFT"} — leader can refill and resubmit.`
       );
       setTeamFilter(updated.state || "DRAFT");
-      await loadCore({ teamFilter: updated.state || "DRAFT" });
       setSelectedTeamId(updated.id || team.id);
+      await loadCore({ teamFilter: updated.state || "DRAFT" });
     });
   }
 
@@ -544,7 +627,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     <button
                       key={team.id}
                       type="button"
-                      className={`ap-team-row${selectedTeam?.id === team.id ? " is-selected" : ""}`}
+                      className={`ap-team-row${selectedTeamId === team.id ? " is-selected" : ""}`}
                       onClick={() => setSelectedTeamId(team.id)}
                     >
                       <div>
@@ -564,7 +647,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
             </section>
 
             <section className="ap-panel ap-panel--detail">
-              {!selectedTeam ? (
+              {detailLoading && selectedTeamId ? (
+                <Empty>Loading team details…</Empty>
+              ) : !selectedTeam ? (
                 <Empty>Select a team to review.</Empty>
               ) : (
                 <>

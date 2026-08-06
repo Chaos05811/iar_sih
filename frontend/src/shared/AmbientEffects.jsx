@@ -17,14 +17,20 @@ export default function AmbientEffects() {
     pathname.startsWith('/home-nested') ||
     pathname.startsWith('/competitive') ||
     pathname.startsWith('/tracks');
+  // Auth forms need the native cursor — custom ring was hiding the OS pointer
+  const onAuth = pathname === '/signin' || pathname === '/signup';
 
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true');
   const playingRef = useRef(false);
 
-  // Custom cursor — same ring as landing/auth across the whole app
+  // Custom cursor — landing + app chrome; disabled on auth for visibility
   useEffect(() => {
     const fine = window.matchMedia('(pointer:fine)').matches;
-    if (!fine || !ringRef.current) return undefined;
+    if (onAuth || !fine) {
+      document.body.classList.remove('cursor-ready', 'cursor-hover');
+      return undefined;
+    }
+    if (!ringRef.current) return undefined;
 
     const ring = ringRef.current;
     document.body.classList.add('cursor-ready');
@@ -79,7 +85,7 @@ export default function AmbientEffects() {
       document.removeEventListener('mousedown', onDown);
       document.body.classList.remove('cursor-ready', 'cursor-hover');
     };
-  }, []);
+  }, [onAuth]);
 
   // Keep / resume music
   useEffect(() => {
@@ -166,7 +172,12 @@ export default function AmbientEffects() {
         )}
       </button>
 
-      <div className="cursor-ring" ref={ringRef} aria-hidden="true">
+      <div
+        className="cursor-ring"
+        ref={ringRef}
+        aria-hidden="true"
+        style={onAuth ? { display: 'none' } : undefined}
+      >
         <span className="cr-tick top" />
         <span className="cr-tick bottom" />
         <span className="cr-tick left" />

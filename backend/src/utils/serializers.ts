@@ -4,6 +4,7 @@ import type {
   ProblemStatementDoc,
   TeamDoc,
   TeamWithPeople,
+  ThemeDoc,
   UserDoc
 } from "../types/models.js";
 import type { TeamState } from "../config/constants.js";
@@ -206,6 +207,7 @@ export function publicProblemStatement(ps: ProblemStatementDoc) {
     title: ps.title,
     description: ps.description,
     postedByEmail: ps.postedByEmail,
+    themeId: ps.themeId ?? null,
     status,
     publishedAt: toIso(ps.publishedAt),
     createdAt: toIso(ps.createdAt)
@@ -214,4 +216,31 @@ export function publicProblemStatement(ps: ProblemStatementDoc) {
 
 export function isProblemStatementLive(ps: ProblemStatementDoc) {
   return ps.status !== "DRAFT";
+}
+
+export function publicTheme(theme: ThemeDoc) {
+  const status = theme.status === "DRAFT" ? "DRAFT" : "LIVE";
+  const category =
+    theme.category === "SOFTWARE"
+      ? "SOFTWARE"
+      : theme.category === "MISC"
+        ? "MISC"
+        : "HARDWARE";
+  return {
+    id: theme.id,
+    name: theme.name,
+    description: typeof theme.description === "string" ? theme.description : "",
+    category,
+    /** MISC themes are selected directly as the brief (no nested PS UI). */
+    isDirectBrief: category === "MISC",
+    status,
+    sortOrder: typeof theme.sortOrder === "number" ? theme.sortOrder : 0,
+    postedByEmail: theme.postedByEmail,
+    publishedAt: toIso(theme.publishedAt),
+    createdAt: toIso(theme.createdAt)
+  };
+}
+
+export function isThemeLive(theme: ThemeDoc) {
+  return theme.status !== "DRAFT";
 }

@@ -81,11 +81,30 @@ export type AnnouncementDoc = {
   createdAt?: FirestoreDate;
 };
 
+export type ThemeCategory = "HARDWARE" | "SOFTWARE" | "MISC";
+
+export type ThemeDoc = {
+  id: string;
+  name: string;
+  /** Optional short overview shown with the theme (required for MISC — the brief itself) */
+  description?: string;
+  /** Top-level category on Challenges */
+  category: ThemeCategory;
+  /** DRAFT = admin only; LIVE = visible on Challenges */
+  status?: "DRAFT" | "LIVE";
+  sortOrder?: number;
+  postedByEmail: string;
+  publishedAt?: FirestoreDate;
+  createdAt?: FirestoreDate;
+};
+
 export type ProblemStatementDoc = {
   id: string;
   title: string;
   description: string;
   postedByEmail: string;
+  /** Parent theme — required for new statements */
+  themeId?: string | null;
   /** DRAFT = admin only; LIVE = visible on Challenges */
   status?: "DRAFT" | "LIVE";
   publishedAt?: FirestoreDate;

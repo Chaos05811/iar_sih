@@ -43,6 +43,8 @@ function mapApprovedTeam(apiTeam) {
     score,
     scoreLabel: apiTeam.scoreLabel || formatScore(score),
     isWinner: Boolean(apiTeam.isWinner),
+    reviewedAt: apiTeam.reviewedAt || null,
+    createdAt: apiTeam.createdAt || null,
     leaderId: leaderEmail,
     members: (apiTeam.members || []).map((member) => ({
       id: member.email,
@@ -53,6 +55,13 @@ function mapApprovedTeam(apiTeam) {
     memberCount: apiTeam.memberCount ?? apiTeam.members?.length ?? 0,
     maxSize: apiTeam.maxSize || SQUAD_SIZE,
   };
+}
+
+function teamJoinedAt(team) {
+  const raw = team.reviewedAt || team.createdAt;
+  if (!raw) return 0;
+  const t = new Date(raw).getTime();
+  return Number.isFinite(t) ? t : 0;
 }
 
 function slotsFromTeam(team) {
@@ -144,7 +153,7 @@ export default function RankedPage() {
         const mapped = (approved || []).map(mapApprovedTeam);
         const qualified = mapped
           .filter((team) => team.memberCount === SQUAD_SIZE)
-          .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+          .sort((a, b) => teamJoinedAt(a) - teamJoinedAt(b) || a.name.localeCompare(b.name));
 
         // Keep declared winner even if roster size filter would hide them
         const winner = mapped.find((t) => t.isWinner);

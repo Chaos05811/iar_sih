@@ -28,7 +28,8 @@ html,
 body,
 #root {
   margin: 0;
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
@@ -49,11 +50,13 @@ button {
   cursor: pointer;
 }
 
-/* Shell */
+/* Shell — fixed viewport; only main content scrolls */
 .ap-shell {
   display: grid;
   grid-template-columns: var(--ap-nav-w) 1fr;
-  min-height: 100vh;
+  height: 100%;
+  max-height: 100dvh;
+  overflow: hidden;
   background:
     radial-gradient(ellipse 80% 50% at 10% -10%, rgba(47, 224, 201, 0.06), transparent 50%),
     radial-gradient(ellipse 60% 40% at 100% 0%, rgba(255, 59, 84, 0.05), transparent 45%),
@@ -66,6 +69,9 @@ button {
   flex-direction: column;
   gap: 28px;
   padding: 28px 18px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   background: linear-gradient(180deg, var(--ap-void-deep), var(--ap-panel));
   border-right: 1px solid var(--ap-line-soft);
 }
@@ -188,8 +194,12 @@ button {
 
 /* Main */
 .ap-main {
-  padding: 28px clamp(20px, 3vw, 40px) 48px;
+  min-height: 0;
+  height: 100%;
   overflow-x: hidden;
+  overflow-y: auto;
+  padding: 28px clamp(20px, 3vw, 40px) 48px;
+  overscroll-behavior: contain;
 }
 
 .ap-topbar {
@@ -901,7 +911,9 @@ button {
 
 /* Login */
 .ap-login-shell {
-  min-height: 100vh;
+  height: 100%;
+  max-height: 100dvh;
+  overflow: auto;
   display: grid;
   place-items: center;
   padding: 24px;
@@ -1000,9 +1012,162 @@ button {
   cursor: not-allowed;
 }
 
+.ap-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ap-theme-stats {
+  margin: 0 0 14px;
+}
+
+.ap-theme-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ap-theme-group-label {
+  font-family: var(--ap-font-hud);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.ap-theme-group-label.is-hw {
+  color: #ff8a98;
+}
+
+.ap-theme-group-label.is-sw {
+  color: #7dffb5;
+}
+
+.ap-theme-group-label.is-misc {
+  color: #ffd36a;
+}
+
+.ap-theme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ap-theme-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--ap-line);
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--ap-radius);
+}
+
+.ap-theme-row:hover,
+.ap-theme-row.is-active {
+  border-color: var(--ap-cyan);
+  background: color-mix(in srgb, var(--ap-cyan) 8%, transparent);
+}
+
+.ap-theme-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.ap-theme-chip {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-family: var(--ap-font-hud);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border: 1px solid currentColor;
+}
+
+.ap-theme-chip.is-hw {
+  color: #ff8a98;
+}
+
+.ap-theme-chip.is-sw {
+  color: #7dffb5;
+}
+
+.ap-theme-chip.is-misc {
+  color: #ffd36a;
+}
+
+.ap-theme-desc {
+  margin: 10px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--ap-mist, #9aa8b5);
+  white-space: pre-wrap;
+}
+
+.ap-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 8, 12, 0.82);
+  backdrop-filter: blur(6px);
+}
+
+.ap-modal {
+  width: min(440px, 100%);
+  max-height: min(90vh, 720px);
+  overflow: auto;
+  padding: 20px;
+  background: var(--ap-panel, #121820);
+  border: 1px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+}
+
+.ap-modal--wide {
+  width: min(640px, 100%);
+}
+
+.ap-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ap-modal-head h3 {
+  margin: 0;
+}
+
+.ap-field select {
+  width: 100%;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--ap-line);
+  color: inherit;
+  border-radius: var(--ap-radius);
+}
+
 @media (max-width: 980px) {
   .ap-shell {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
+    max-height: 100dvh;
   }
 
   .ap-nav {
@@ -1011,6 +1176,8 @@ button {
     align-items: center;
     gap: 12px;
     padding: 16px;
+    max-height: 42vh;
+    overflow-y: auto;
   }
 
   .ap-nav-list {
@@ -1031,6 +1198,10 @@ button {
     padding-top: 0;
     width: 100%;
     justify-content: space-between;
+  }
+
+  .ap-main {
+    min-height: 0;
   }
 
   .ap-grid--teams,

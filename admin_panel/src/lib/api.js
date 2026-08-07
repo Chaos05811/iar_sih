@@ -40,6 +40,9 @@ export const api = {
     const query = state && state !== "ALL" ? `?state=${encodeURIComponent(state)}` : "";
     return apiRequest(`/admin/teams${query}`);
   },
+  getAdminTeam(teamId) {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}`);
+  },
   updateTeamStatus(teamId, body) {
     return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/status`, {
       method: "PATCH",
@@ -104,6 +107,20 @@ export const api = {
   getProblemStatements() {
     return apiRequest("/admin/problem-statements");
   },
+  getThemes() {
+    return apiRequest("/admin/themes");
+  },
+  createTheme(body) {
+    return apiRequest("/admin/themes", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+  },
+  deleteTheme(themeId) {
+    return apiRequest(`/admin/themes/${encodeURIComponent(themeId)}`, {
+      method: "DELETE"
+    });
+  },
   createProblemStatement(body) {
     return apiRequest("/admin/problem-statements", {
       method: "POST",
@@ -115,8 +132,19 @@ export const api = {
       method: "DELETE"
     });
   },
-  publishProblemStatements() {
+  publishProblemStatements(scope = "all") {
     return apiRequest("/admin/problem-statements/publish", {
+      method: "POST",
+      body: JSON.stringify({ scope })
+    });
+  },
+  publishTheme(themeId) {
+    return apiRequest(`/admin/themes/${encodeURIComponent(themeId)}/publish`, {
+      method: "POST"
+    });
+  },
+  publishProblemStatement(id) {
+    return apiRequest(`/admin/problem-statements/${encodeURIComponent(id)}/publish`, {
       method: "POST"
     });
   }

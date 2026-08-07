@@ -18,6 +18,7 @@ import {
   teamNamesCollection,
   teamRequestsCollection,
   teamsCollection,
+  themesCollection,
   usersCollection
 } from "../../utils/firestoreRefs.js";
 import { hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
@@ -28,30 +29,49 @@ import {
   publicAnnouncement,
   publicIndividual,
   publicProblemStatement,
-  publicTeam
+  publicTeam,
+  publicTeamLight,
+  publicTheme
 } from "../../utils/serializers.js";
 import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
 import { invalidateUsers } from "../../cache/authCache.js";
 import { revokeAndDeleteAuthUser } from "../../utils/firebaseAuthUsers.js";
-import { invalidateAnnouncements, invalidateDirectoryCaches, invalidateProblemStatements } from "../../cache/listCache.js";
+import {
+  beginAdminProblemStatementsFill,
+  beginAdminTeamsFill,
+  beginAdminUsersFill,
+  getCachedAdminProblemStatements,
+  getCachedAdminTeams,
+  getCachedAdminUsers,
+  invalidateAnnouncements,
+  invalidateDirectoryCaches,
+  invalidateDirectoryTeamCaches,
+  invalidateProblemStatements,
+  setCachedAdminProblemStatementsIfCurrent,
+  setCachedAdminTeamsIfCurrent,
+  setCachedAdminUsersIfCurrent
+} from "../../cache/listCache.js";
 import { releaseTeamName } from "../../utils/teamNames.js";
 import { createPresentationDownloadUrl } from "../../utils/storage.js";
 import {
   clearTeamChallengeSubmission,
   clearTeamsWithProblemStatement
 } from "../../utils/teamChallenge.js";
-import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, UserDoc } from "../../types/models.js";
+import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, ThemeDoc, UserDoc } from "../../types/models.js";
 import {
   adminProblemStatementIdParamsSchema,
   adminRemoveMemberParamsSchema,
   adminTeamIdParamsSchema,
   adminTeamParamsSchema,
   adminTeamsQuerySchema,
+  adminThemeIdParamsSchema,
   adminUserEmailParamsSchema,
   adminUsersQuerySchema,
   announcementSchema,
   problemStatementSchema,
+  publishDraftsSchema,
+  themeSchema,
   updateTeamScoreSchema,
   updateTeamStatusSchema,
   updateTeamWinnerSchema
@@ -61,8 +81,13 @@ export const adminRouter = Router();
 
 adminRouter.use(authMiddleware, requireUser, requireRole("ADMIN"));
 
-function filterByState(team: TeamDoc, state?: TeamState) {
-  return state ? deriveTeamState(team) === state : true;
+function filterByState(team: { state?: TeamState } | TeamDoc, state?: TeamState) {
+  if (!state) return true;
+  const derived =
+    "state" in team && team.state
+      ? team.state
+      : deriveTeamState(team as TeamDoc);
+  return derived === state;
 }
 
 function bustDirectory() {
@@ -121,24 +146,54 @@ adminRouter.get("/admin/teams", validate({ query: adminTeamsQuerySchema }), asyn
   try {
     const query = req.query as unknown as { state?: TeamState; status?: TeamState };
     const requestedState = query.state ?? query.status;
+
+    const cached = getCachedAdminTeams<ReturnType<typeof publicTeamLight>[]>();
+    if (cached) {
+      sendData(
+        res,
+        cached
+          .filter((team) => filterByState(team, requestedState))
+          .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name))
+      );
+      return;
+    }
+
+    const epoch = beginAdminTeamsFill();
     const snapshot = await teamsCollection.get();
-    const teams = snapshot.docs
+    const all = snapshot.docs
       .map(teamFromSnap)
       .filter((team): team is TeamDoc => Boolean(team))
-      .filter((team) => filterByState(team, requestedState));
-    const hydrated = await Promise.all(teams.map((team) => hydrateTeam(team)));
+      .map(publicTeamLight)
+      .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name));
+
+    setCachedAdminTeamsIfCurrent(epoch, all);
 
     sendData(
       res,
-      hydrated
-        .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name))
-        .map(publicTeam)
+      all.filter((team) => filterByState(team, requestedState))
     );
   } catch (error) {
     next(error);
   }
 });
 
+adminRouter.get(
+  "/admin/teams/:id",
+  validate({ params: adminTeamParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const team = teamFromSnap(await teamsCollection.doc(id).get());
+      if (!team) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+      }
+      const hydrated = await hydrateTeam(team);
+      sendData(res, publicTeam(hydrated));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 adminRouter.patch(
   "/admin/teams/:id/status",
   validate({ params: adminTeamParamsSchema, body: updateTeamStatusSchema }),
@@ -194,9 +249,9 @@ adminRouter.patch(
         void emailTeamStatusChange(leaderEmail, "APPROVED", teamName).catch(() => undefined);
       }
 
+      invalidateDirectoryTeamCaches();
       const updated = await hydrateTeam(teamFromSnap(await teamsCollection.doc(id).get())!);
       sendData(res, publicTeam(updated));
-      invalidateDirectoryCaches();
       void pushSquadToTeam(id, [], updated);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
@@ -231,9 +286,9 @@ adminRouter.patch(
         known = { ...team, score };
       });
 
+      invalidateDirectoryTeamCaches();
       const updated = await hydrateTeam(known!);
       sendData(res, publicTeam(updated));
-      invalidateDirectoryCaches();
       void pushSquadToTeam(id, [], known);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
@@ -279,9 +334,9 @@ adminRouter.patch(
         known = { ...team, isWinner };
       });
 
+      invalidateDirectoryTeamCaches();
       const updated = await hydrateTeam(known!);
       sendData(res, publicTeam(updated));
-      invalidateDirectoryCaches();
       void pushSquadToTeam(id, [], known);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
     } catch (error) {
@@ -323,10 +378,10 @@ adminRouter.delete(
         destroyTeamInTx(tx, team, memberSnaps, pendingRequests, now, { notifyDeleted: true });
       });
 
+      bustDirectory();
       sendData(res, { id: teamId, name: deletedTeamName, deleted: true });
       invalidateUsers(notifyEmails);
       invalidateSquadCache(notifyEmails, [teamId]);
-      bustDirectory();
       void pushLiveBundle(notifyEmails);
     } catch (error) {
       next(error);
@@ -453,15 +508,64 @@ adminRouter.post(
 adminRouter.get("/admin/users", validate({ query: adminUsersQuerySchema }), async (req, res, next) => {
   try {
     const query = req.query as unknown as { role?: Role; q?: string };
-    const snapshot = await usersCollection.get();
-    let users = snapshot.docs
-      .map(userFromSnap)
-      .filter((user): user is UserDoc => Boolean(user));
 
+    type AdminUserRow = ReturnType<typeof publicAdminUser> & {
+      teamCode: string | null;
+      teamName: string | null;
+    };
+
+    let allUsers = getCachedAdminUsers<AdminUserRow[]>();
+    if (!allUsers) {
+      const epoch = beginAdminUsersFill();
+      const snapshot = await usersCollection.get();
+      const users = snapshot.docs
+        .map(userFromSnap)
+        .filter((user): user is UserDoc => Boolean(user));
+
+      const teamsSnap = await teamsCollection.get();
+      const teamById = new Map(
+        teamsSnap.docs.map((doc) => {
+          const team = teamFromSnap(doc);
+          return [doc.id, team] as const;
+        })
+      );
+
+      allUsers = users
+        .sort((a, b) => {
+          const toMs = (value: unknown) => {
+            if (!value) return 0;
+            if (value instanceof Date) return value.getTime();
+            if (typeof value === "string") {
+              const t = new Date(value).getTime();
+              return Number.isFinite(t) ? t : 0;
+            }
+            if (typeof value === "object" && value !== null && "toDate" in value) {
+              try {
+                return (value as { toDate: () => Date }).toDate().getTime();
+              } catch {
+                return 0;
+              }
+            }
+            return 0;
+          };
+          return toMs(b.createdAt) - toMs(a.createdAt) || a.name.localeCompare(b.name);
+        })
+        .map((user) => {
+          const team = user.teamId ? teamById.get(user.teamId) : null;
+          return {
+            ...publicAdminUser(user),
+            teamCode: team?.teamCode ?? null,
+            teamName: team?.name ?? null
+          };
+        });
+
+      setCachedAdminUsersIfCurrent(epoch, allUsers);
+    }
+
+    let users = allUsers;
     if (query.role) {
       users = users.filter((user) => user.role === query.role);
     }
-
     if (query.q) {
       const needle = query.q.trim().toLowerCase();
       users = users.filter(
@@ -472,27 +576,7 @@ adminRouter.get("/admin/users", validate({ query: adminUsersQuerySchema }), asyn
       );
     }
 
-    const teamsSnap = await teamsCollection.get();
-    const teamById = new Map(
-      teamsSnap.docs.map((doc) => {
-        const team = teamFromSnap(doc);
-        return [doc.id, team] as const;
-      })
-    );
-
-    sendData(
-      res,
-      users
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((user) => {
-          const team = user.teamId ? teamById.get(user.teamId) : null;
-          return {
-            ...publicAdminUser(user),
-            teamCode: team?.teamCode ?? null,
-            teamName: team?.name ?? null
-          };
-        })
-    );
+    sendData(res, users);
   } catch (error) {
     next(error);
   }
@@ -693,10 +777,37 @@ adminRouter.post("/admin/announcements", validate({ body: announcementSchema }),
 
 adminRouter.get("/admin/problem-statements", async (_req, res, next) => {
   try {
+    const cached = getCachedAdminProblemStatements<ReturnType<typeof publicProblemStatement>[]>();
+    if (cached) {
+      sendData(res, cached);
+      return;
+    }
+
+    const epoch = beginAdminProblemStatementsFill();
     const snapshot = await problemStatementsCollection.orderBy("createdAt", "desc").get();
     const items = snapshot.docs.map((doc) =>
       publicProblemStatement({ id: doc.id, ...(doc.data() as Omit<ProblemStatementDoc, "id">) })
     );
+    setCachedAdminProblemStatementsIfCurrent(epoch, items);
+    sendData(res, items);
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/admin/themes", async (_req, res, next) => {
+  try {
+    const snapshot = await themesCollection.orderBy("createdAt", "desc").get();
+    const items = snapshot.docs.map((doc) =>
+      publicTheme({ id: doc.id, ...(doc.data() as Omit<ThemeDoc, "id">) })
+    );
+    // HARDWARE → SOFTWARE → MISC; then sortOrder / name
+    items.sort((a, b) => {
+      const ra = a.category === "HARDWARE" ? 0 : a.category === "SOFTWARE" ? 1 : a.category === "MISC" ? 2 : 9;
+      const rb = b.category === "HARDWARE" ? 0 : b.category === "SOFTWARE" ? 1 : b.category === "MISC" ? 2 : 9;
+      if (ra !== rb) return ra - rb;
+      return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name);
+    });
     sendData(res, items);
   } catch (error) {
     next(error);
@@ -704,14 +815,123 @@ adminRouter.get("/admin/problem-statements", async (_req, res, next) => {
 });
 
 adminRouter.post(
+  "/admin/themes",
+  validate({ body: themeSchema }),
+  async (req, res, next) => {
+    try {
+      const ref = themesCollection.doc();
+      const now = FieldValue.serverTimestamp();
+      const name = String(req.body.name).trim();
+      const category = req.body.category as "HARDWARE" | "SOFTWARE" | "MISC";
+      const description = String(req.body.description || "").trim();
+      const doc = {
+        id: ref.id,
+        name,
+        description,
+        category,
+        status: "DRAFT" as const,
+        sortOrder: Date.now(),
+        postedByEmail: req.currentUser!.email,
+        publishedAt: null,
+        createdAt: now
+      };
+      await ref.create(doc);
+
+      // Misc themes are the brief itself — auto-create the selectable problem statement.
+      if (category === "MISC") {
+        const psRef = problemStatementsCollection.doc();
+        await psRef.create({
+          id: psRef.id,
+          themeId: ref.id,
+          title: name,
+          description,
+          postedByEmail: req.currentUser!.email,
+          status: "DRAFT",
+          publishedAt: null,
+          createdAt: now
+        });
+      }
+
+      invalidateProblemStatements();
+      sendData(
+        res,
+        publicTheme({
+          id: ref.id,
+          name,
+          description,
+          category,
+          status: "DRAFT",
+          sortOrder: doc.sortOrder,
+          postedByEmail: req.currentUser!.email,
+          publishedAt: null,
+          createdAt: new Date()
+        }),
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.delete(
+  "/admin/themes/:themeId",
+  validate({ params: adminThemeIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { themeId } = req.params as { themeId: string };
+      const themeRef = themesCollection.doc(themeId);
+      const themeSnap = await themeRef.get();
+      if (!themeSnap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Theme was not found.");
+      }
+
+      const psSnap = await problemStatementsCollection.where("themeId", "==", themeId).get();
+      let teamsReset = 0;
+      for (const doc of psSnap.docs) {
+        const cleared = await clearTeamsWithProblemStatement(doc.id);
+        teamsReset += cleared.length;
+        for (const team of cleared) {
+          seedTeamCache(team);
+          void pushSquadToTeam(team.id, team.memberEmails, team);
+        }
+        await doc.ref.delete();
+      }
+
+      await themeRef.delete();
+      invalidateProblemStatements();
+      if (teamsReset) invalidateDirectoryTeamCaches();
+      sendData(res, { id: themeId, deleted: true, problemStatementsDeleted: psSnap.size, teamsReset });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.post(
   "/admin/problem-statements",
   validate({ body: problemStatementSchema }),
   async (req, res, next) => {
     try {
+      const themeId = String(req.body.themeId);
+      const themeSnap = await themesCollection.doc(themeId).get();
+      if (!themeSnap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Theme was not found.");
+      }
+      const themeData = themeSnap.data() as Omit<ThemeDoc, "id">;
+      if (themeData.category === "MISC") {
+        throw new HttpError(
+          400,
+          ERROR_CODES.BAD_REQUEST,
+          "Misc — Student Innovation themes are selected directly. Add the brief in the theme description instead of nested problem statements."
+        );
+      }
+
       const ref = problemStatementsCollection.doc();
       const now = FieldValue.serverTimestamp();
       const doc: Omit<ProblemStatementDoc, "createdAt"> & { createdAt: FirebaseFirestore.FieldValue } = {
         id: ref.id,
+        themeId,
         title: req.body.title,
         description: req.body.description,
         postedByEmail: req.currentUser!.email,
@@ -721,13 +941,13 @@ adminRouter.post(
       };
       await ref.create(doc);
 
-      // Drafts are not served to players, but clear cache so publish-adjacent races stay fresh.
       invalidateProblemStatements();
 
       sendData(
         res,
         publicProblemStatement({
           id: ref.id,
+          themeId,
           title: req.body.title,
           description: req.body.description,
           postedByEmail: req.currentUser!.email,
@@ -757,6 +977,9 @@ adminRouter.delete(
       const clearedTeams = await clearTeamsWithProblemStatement(id);
       await ref.delete();
       invalidateProblemStatements();
+      if (clearedTeams.length) {
+        invalidateDirectoryTeamCaches();
+      }
       for (const team of clearedTeams) {
         seedTeamCache(team);
         void pushSquadToTeam(team.id, team.memberEmails, team);
@@ -768,50 +991,216 @@ adminRouter.delete(
   }
 );
 
-/** Publish every draft problem statement — all go live on Challenges at once. */
-adminRouter.post("/admin/problem-statements/publish", async (req, res, next) => {
-  try {
-    const snapshot = await problemStatementsCollection.where("status", "==", "DRAFT").get();
-    if (snapshot.empty) {
-      sendData(res, { published: 0, items: [] });
-      return;
-    }
+/** Publish drafts by scope: all | themes | problemStatements */
+adminRouter.post(
+  "/admin/problem-statements/publish",
+  validate({ body: publishDraftsSchema }),
+  async (req, res, next) => {
+    try {
+      const scope = (req.body.scope || "all") as "all" | "themes" | "problemStatements";
+      const publishThemes = scope === "all" || scope === "themes";
+      const publishPs = scope === "all" || scope === "problemStatements";
 
-    const now = FieldValue.serverTimestamp();
-    const batchSize = 400;
-    const docs = snapshot.docs;
-    const publishedIds: string[] = [];
+      const [psSnap, themeSnap] = await Promise.all([
+        publishPs
+          ? problemStatementsCollection.where("status", "==", "DRAFT").get()
+          : Promise.resolve({ empty: true, docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] }),
+        publishThemes
+          ? themesCollection.where("status", "==", "DRAFT").get()
+          : Promise.resolve({ empty: true, docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] })
+      ]);
 
-    for (let i = 0; i < docs.length; i += batchSize) {
-      const chunk = docs.slice(i, i + batchSize);
-      const batch = firestore.batch();
-      chunk.forEach((docSnap) => {
-        batch.update(docSnap.ref, {
-          status: "LIVE",
-          publishedAt: now,
-          updatedAt: now
-        });
-        publishedIds.push(docSnap.id);
+      if (psSnap.empty && themeSnap.empty) {
+        sendData(res, { published: 0, themesPublished: 0, items: [], themes: [], scope });
+        return;
+      }
+
+      const now = FieldValue.serverTimestamp();
+      const batchSize = 400;
+      const publishedIds: string[] = [];
+      const publishedThemeIds: string[] = [];
+
+      const commitChunks = async (
+        docs: FirebaseFirestore.QueryDocumentSnapshot[],
+        ids: string[]
+      ) => {
+        for (let i = 0; i < docs.length; i += batchSize) {
+          const chunk = docs.slice(i, i + batchSize);
+          const batch = firestore.batch();
+          chunk.forEach((docSnap) => {
+            batch.update(docSnap.ref, {
+              status: "LIVE",
+              publishedAt: now,
+              updatedAt: now
+            });
+            ids.push(docSnap.id);
+          });
+          await batch.commit();
+        }
+      };
+
+      if (publishThemes) await commitChunks(themeSnap.docs, publishedThemeIds);
+
+      // Themes-only publish: also go-live Misc linked briefs so Challenges can select them.
+      let miscBriefDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+      if (publishThemes && !publishPs) {
+        const miscThemeIds = themeSnap.docs
+          .filter((d) => (d.data() as { category?: string }).category === "MISC")
+          .map((d) => d.id);
+        for (const themeId of miscThemeIds) {
+          const linked = await problemStatementsCollection
+            .where("themeId", "==", themeId)
+            .where("status", "==", "DRAFT")
+            .get();
+          miscBriefDocs = miscBriefDocs.concat(linked.docs);
+        }
+        if (miscBriefDocs.length) {
+          await commitChunks(miscBriefDocs, publishedIds);
+        }
+      }
+
+      if (publishPs) await commitChunks(psSnap.docs, publishedIds);
+
+      invalidateProblemStatements();
+
+      const items = [
+        ...(publishPs
+          ? psSnap.docs.map((docSnap) =>
+              publicProblemStatement({
+                id: docSnap.id,
+                ...(docSnap.data() as Omit<ProblemStatementDoc, "id">),
+                status: "LIVE",
+                publishedAt: new Date()
+              })
+            )
+          : []),
+        ...miscBriefDocs.map((docSnap) =>
+          publicProblemStatement({
+            id: docSnap.id,
+            ...(docSnap.data() as Omit<ProblemStatementDoc, "id">),
+            status: "LIVE",
+            publishedAt: new Date()
+          })
+        )
+      ];
+      const themes = publishThemes
+        ? themeSnap.docs.map((docSnap) =>
+            publicTheme({
+              id: docSnap.id,
+              ...(docSnap.data() as Omit<ThemeDoc, "id">),
+              status: "LIVE",
+              publishedAt: new Date()
+            })
+          )
+        : [];
+
+      sendData(res, {
+        published: publishedIds.length,
+        themesPublished: publishedThemeIds.length,
+        ids: publishedIds,
+        themeIds: publishedThemeIds,
+        items,
+        themes,
+        scope
       });
-      await batch.commit();
+    } catch (error) {
+      next(error);
     }
-
-    invalidateProblemStatements();
-
-    const items = docs.map((docSnap) =>
-      publicProblemStatement({
-        id: docSnap.id,
-        ...(docSnap.data() as Omit<ProblemStatementDoc, "id">),
-        status: "LIVE",
-        publishedAt: new Date()
-      })
-    );
-
-    sendData(res, { published: publishedIds.length, ids: publishedIds, items });
-  } catch (error) {
-    next(error);
   }
-});
+);
+
+adminRouter.post(
+  "/admin/themes/:themeId/publish",
+  validate({ params: adminThemeIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { themeId } = req.params as { themeId: string };
+      const themeRef = themesCollection.doc(themeId);
+      const themeSnap = await themeRef.get();
+      if (!themeSnap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Theme was not found.");
+      }
+      const data = themeSnap.data() as Omit<ThemeDoc, "id">;
+      if (data.status === "LIVE") {
+        sendData(res, publicTheme({ id: themeId, ...data }));
+        return;
+      }
+      const now = FieldValue.serverTimestamp();
+      await themeRef.update({
+        status: "LIVE",
+        publishedAt: now,
+        updatedAt: now
+      });
+
+      // Misc brief PS is created with the theme — publish it too.
+      if (data.category === "MISC") {
+        const psSnap = await problemStatementsCollection.where("themeId", "==", themeId).get();
+        const batch = firestore.batch();
+        psSnap.docs.forEach((docSnap) => {
+          if ((docSnap.data() as { status?: string }).status === "DRAFT") {
+            batch.update(docSnap.ref, {
+              status: "LIVE",
+              publishedAt: now,
+              updatedAt: now
+            });
+          }
+        });
+        if (!psSnap.empty) await batch.commit();
+      }
+
+      invalidateProblemStatements();
+      sendData(
+        res,
+        publicTheme({
+          id: themeId,
+          ...data,
+          status: "LIVE",
+          publishedAt: new Date()
+        })
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.post(
+  "/admin/problem-statements/:id/publish",
+  validate({ params: adminProblemStatementIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const ref = problemStatementsCollection.doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Problem statement was not found.");
+      }
+      const data = snap.data() as Omit<ProblemStatementDoc, "id">;
+      if (data.status === "LIVE") {
+        sendData(res, publicProblemStatement({ id, ...data }));
+        return;
+      }
+      const now = FieldValue.serverTimestamp();
+      await ref.update({
+        status: "LIVE",
+        publishedAt: now,
+        updatedAt: now
+      });
+      invalidateProblemStatements();
+      sendData(
+        res,
+        publicProblemStatement({
+          id,
+          ...data,
+          status: "LIVE",
+          publishedAt: new Date()
+        })
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 adminRouter.get(
   "/admin/teams/:teamId/presentation/download-url",
@@ -855,6 +1244,8 @@ adminRouter.post(
       }
 
       const updated = await clearTeamChallengeSubmission(team);
+      invalidateDirectoryTeamCaches();
+      invalidateProblemStatements();
       const hydrated = await hydrateTeam(updated);
       seedTeamCache(updated);
       sendData(res, publicTeam(hydrated));

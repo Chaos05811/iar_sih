@@ -6,13 +6,54 @@ import {
   setCachedProblemStatements
 } from "../../cache/listCache.js";
 import { sendData } from "../../utils/apiResponse.js";
-import { problemStatementsCollection } from "../../utils/firestoreRefs.js";
-import { publicProblemStatement, isProblemStatementLive } from "../../utils/serializers.js";
-import type { ProblemStatementDoc } from "../../types/models.js";
+import {
+  problemStatementsCollection,
+  teamsCollection,
+  themesCollection
+} from "../../utils/firestoreRefs.js";
+import {
+  publicProblemStatement,
+  publicTheme,
+  isProblemStatementLive,
+  isThemeLive
+} from "../../utils/serializers.js";
+import type { ProblemStatementDoc, ThemeDoc } from "../../types/models.js";
 
 export const problemStatementsRouter = Router();
 
-/** Live problem statements for the Challenges screen (authenticated students). */
+type PublicPs = ReturnType<typeof publicProblemStatement> & { selectedByTeamsCount: number };
+type ChallengesCatalog = {
+  themes: Array<ReturnType<typeof publicTheme> & { problemStatements: PublicPs[] }>;
+};
+
+async function loadSelectionCounts(): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const snap = await teamsCollection.select("problemStatementId").get();
+  for (const doc of snap.docs) {
+    const id = doc.data()?.problemStatementId;
+    if (typeof id === "string" && id) {
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+function withCounts(
+  catalog: ChallengesCatalog,
+  counts: Map<string, number>
+): ChallengesCatalog {
+  return {
+    themes: catalog.themes.map((theme) => ({
+      ...theme,
+      problemStatements: theme.problemStatements.map((ps) => ({
+        ...ps,
+        selectedByTeamsCount: counts.get(ps.id) || 0
+      }))
+    }))
+  };
+}
+
+/** Live themes + nested live problem statements for Challenges. */
 problemStatementsRouter.get(
   "/problem-statements",
   authMiddleware,
@@ -20,23 +61,70 @@ problemStatementsRouter.get(
   readRateLimit,
   async (_req, res, next) => {
     try {
-      const cached = getCachedProblemStatements<ReturnType<typeof publicProblemStatement>[]>();
+      const countsPromise = loadSelectionCounts();
+      const cached = getCachedProblemStatements<ChallengesCatalog>();
       if (cached) {
-        sendData(res, cached);
+        const counts = await countsPromise;
+        sendData(res, withCounts(cached, counts));
         return;
       }
 
-      const snapshot = await problemStatementsCollection.orderBy("createdAt", "desc").get();
-      const items = snapshot.docs
+      const [themeSnap, psSnap, counts] = await Promise.all([
+        themesCollection.get(),
+        problemStatementsCollection.orderBy("createdAt", "desc").get(),
+        countsPromise
+      ]);
+
+      const liveThemes = themeSnap.docs
         .map((doc) => {
-          const ps = { id: doc.id, ...(doc.data() as Omit<ProblemStatementDoc, "id">) };
+          const theme: ThemeDoc = { id: doc.id, ...(doc.data() as Omit<ThemeDoc, "id">) };
+          if (!isThemeLive(theme)) return null;
+          return publicTheme(theme);
+        })
+        .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+      liveThemes.sort((a, b) => {
+        const ra = a.category === "HARDWARE" ? 0 : a.category === "SOFTWARE" ? 1 : a.category === "MISC" ? 2 : 9;
+        const rb = b.category === "HARDWARE" ? 0 : b.category === "SOFTWARE" ? 1 : b.category === "MISC" ? 2 : 9;
+        if (ra !== rb) return ra - rb;
+        return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name);
+      });
+
+      const livePs = psSnap.docs
+        .map((doc) => {
+          const ps: ProblemStatementDoc = {
+            id: doc.id,
+            ...(doc.data() as Omit<ProblemStatementDoc, "id">)
+          };
           if (!isProblemStatementLive(ps)) return null;
+          if (!ps.themeId) return null;
           return publicProblemStatement(ps);
         })
-        .filter((item): item is NonNullable<typeof item> => Boolean(item));
+        .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
-      setCachedProblemStatements(items);
-      sendData(res, items);
+      const catalog: ChallengesCatalog = {
+        themes: liveThemes.map((theme) => ({
+          ...theme,
+          problemStatements: livePs
+            .filter((ps) => ps.themeId === theme.id)
+            .map((ps) => ({
+              ...ps,
+              selectedByTeamsCount: counts.get(ps.id) || 0
+            }))
+        }))
+      };
+
+      // Cache structure without depending on live counts (counts reapplied on read).
+      setCachedProblemStatements({
+        themes: catalog.themes.map((theme) => ({
+          ...theme,
+          problemStatements: theme.problemStatements.map(({ selectedByTeamsCount: _c, ...ps }) => ({
+            ...ps,
+            selectedByTeamsCount: 0
+          }))
+        }))
+      });
+      sendData(res, catalog);
     } catch (error) {
       next(error);
     }

@@ -1,1 +1,1 @@
-export const MAINTENANCE_ENABLED = false;
+export const MAINTENANCE_ENABLED = true;

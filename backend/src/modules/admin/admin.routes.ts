@@ -18,6 +18,7 @@ import {
   teamNamesCollection,
   teamRequestsCollection,
   teamsCollection,
+  themesCollection,
   usersCollection
 } from "../../utils/firestoreRefs.js";
 import { hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
@@ -29,7 +30,8 @@ import {
   publicIndividual,
   publicProblemStatement,
   publicTeam,
-  publicTeamLight
+  publicTeamLight,
+  publicTheme
 } from "../../utils/serializers.js";
 import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
@@ -56,17 +58,20 @@ import {
   clearTeamChallengeSubmission,
   clearTeamsWithProblemStatement
 } from "../../utils/teamChallenge.js";
-import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, UserDoc } from "../../types/models.js";
+import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, ThemeDoc, UserDoc } from "../../types/models.js";
 import {
   adminProblemStatementIdParamsSchema,
   adminRemoveMemberParamsSchema,
   adminTeamIdParamsSchema,
   adminTeamParamsSchema,
   adminTeamsQuerySchema,
+  adminThemeIdParamsSchema,
   adminUserEmailParamsSchema,
   adminUsersQuerySchema,
   announcementSchema,
   problemStatementSchema,
+  publishDraftsSchema,
+  themeSchema,
   updateTeamScoreSchema,
   updateTeamStatusSchema,
   updateTeamWinnerSchema
@@ -526,7 +531,25 @@ adminRouter.get("/admin/users", validate({ query: adminUsersQuerySchema }), asyn
       );
 
       allUsers = users
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => {
+          const toMs = (value: unknown) => {
+            if (!value) return 0;
+            if (value instanceof Date) return value.getTime();
+            if (typeof value === "string") {
+              const t = new Date(value).getTime();
+              return Number.isFinite(t) ? t : 0;
+            }
+            if (typeof value === "object" && value !== null && "toDate" in value) {
+              try {
+                return (value as { toDate: () => Date }).toDate().getTime();
+              } catch {
+                return 0;
+              }
+            }
+            return 0;
+          };
+          return toMs(b.createdAt) - toMs(a.createdAt) || a.name.localeCompare(b.name);
+        })
         .map((user) => {
           const team = user.teamId ? teamById.get(user.teamId) : null;
           return {
@@ -772,15 +795,143 @@ adminRouter.get("/admin/problem-statements", async (_req, res, next) => {
   }
 });
 
+adminRouter.get("/admin/themes", async (_req, res, next) => {
+  try {
+    const snapshot = await themesCollection.orderBy("createdAt", "desc").get();
+    const items = snapshot.docs.map((doc) =>
+      publicTheme({ id: doc.id, ...(doc.data() as Omit<ThemeDoc, "id">) })
+    );
+    // HARDWARE → SOFTWARE → MISC; then sortOrder / name
+    items.sort((a, b) => {
+      const ra = a.category === "HARDWARE" ? 0 : a.category === "SOFTWARE" ? 1 : a.category === "MISC" ? 2 : 9;
+      const rb = b.category === "HARDWARE" ? 0 : b.category === "SOFTWARE" ? 1 : b.category === "MISC" ? 2 : 9;
+      if (ra !== rb) return ra - rb;
+      return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name);
+    });
+    sendData(res, items);
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post(
+  "/admin/themes",
+  validate({ body: themeSchema }),
+  async (req, res, next) => {
+    try {
+      const ref = themesCollection.doc();
+      const now = FieldValue.serverTimestamp();
+      const name = String(req.body.name).trim();
+      const category = req.body.category as "HARDWARE" | "SOFTWARE" | "MISC";
+      const description = String(req.body.description || "").trim();
+      const doc = {
+        id: ref.id,
+        name,
+        description,
+        category,
+        status: "DRAFT" as const,
+        sortOrder: Date.now(),
+        postedByEmail: req.currentUser!.email,
+        publishedAt: null,
+        createdAt: now
+      };
+      await ref.create(doc);
+
+      // Misc themes are the brief itself — auto-create the selectable problem statement.
+      if (category === "MISC") {
+        const psRef = problemStatementsCollection.doc();
+        await psRef.create({
+          id: psRef.id,
+          themeId: ref.id,
+          title: name,
+          description,
+          postedByEmail: req.currentUser!.email,
+          status: "DRAFT",
+          publishedAt: null,
+          createdAt: now
+        });
+      }
+
+      invalidateProblemStatements();
+      sendData(
+        res,
+        publicTheme({
+          id: ref.id,
+          name,
+          description,
+          category,
+          status: "DRAFT",
+          sortOrder: doc.sortOrder,
+          postedByEmail: req.currentUser!.email,
+          publishedAt: null,
+          createdAt: new Date()
+        }),
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.delete(
+  "/admin/themes/:themeId",
+  validate({ params: adminThemeIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { themeId } = req.params as { themeId: string };
+      const themeRef = themesCollection.doc(themeId);
+      const themeSnap = await themeRef.get();
+      if (!themeSnap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Theme was not found.");
+      }
+
+      const psSnap = await problemStatementsCollection.where("themeId", "==", themeId).get();
+      let teamsReset = 0;
+      for (const doc of psSnap.docs) {
+        const cleared = await clearTeamsWithProblemStatement(doc.id);
+        teamsReset += cleared.length;
+        for (const team of cleared) {
+          seedTeamCache(team);
+          void pushSquadToTeam(team.id, team.memberEmails, team);
+        }
+        await doc.ref.delete();
+      }
+
+      await themeRef.delete();
+      invalidateProblemStatements();
+      if (teamsReset) invalidateDirectoryTeamCaches();
+      sendData(res, { id: themeId, deleted: true, problemStatementsDeleted: psSnap.size, teamsReset });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 adminRouter.post(
   "/admin/problem-statements",
   validate({ body: problemStatementSchema }),
   async (req, res, next) => {
     try {
+      const themeId = String(req.body.themeId);
+      const themeSnap = await themesCollection.doc(themeId).get();
+      if (!themeSnap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Theme was not found.");
+      }
+      const themeData = themeSnap.data() as Omit<ThemeDoc, "id">;
+      if (themeData.category === "MISC") {
+        throw new HttpError(
+          400,
+          ERROR_CODES.BAD_REQUEST,
+          "Misc — Student Innovation themes are selected directly. Add the brief in the theme description instead of nested problem statements."
+        );
+      }
+
       const ref = problemStatementsCollection.doc();
       const now = FieldValue.serverTimestamp();
       const doc: Omit<ProblemStatementDoc, "createdAt"> & { createdAt: FirebaseFirestore.FieldValue } = {
         id: ref.id,
+        themeId,
         title: req.body.title,
         description: req.body.description,
         postedByEmail: req.currentUser!.email,
@@ -790,13 +941,13 @@ adminRouter.post(
       };
       await ref.create(doc);
 
-      // Drafts are not served to players, but clear cache so publish-adjacent races stay fresh.
       invalidateProblemStatements();
 
       sendData(
         res,
         publicProblemStatement({
           id: ref.id,
+          themeId,
           title: req.body.title,
           description: req.body.description,
           postedByEmail: req.currentUser!.email,
@@ -840,50 +991,216 @@ adminRouter.delete(
   }
 );
 
-/** Publish every draft problem statement — all go live on Challenges at once. */
-adminRouter.post("/admin/problem-statements/publish", async (req, res, next) => {
-  try {
-    const snapshot = await problemStatementsCollection.where("status", "==", "DRAFT").get();
-    if (snapshot.empty) {
-      sendData(res, { published: 0, items: [] });
-      return;
-    }
+/** Publish drafts by scope: all | themes | problemStatements */
+adminRouter.post(
+  "/admin/problem-statements/publish",
+  validate({ body: publishDraftsSchema }),
+  async (req, res, next) => {
+    try {
+      const scope = (req.body.scope || "all") as "all" | "themes" | "problemStatements";
+      const publishThemes = scope === "all" || scope === "themes";
+      const publishPs = scope === "all" || scope === "problemStatements";
 
-    const now = FieldValue.serverTimestamp();
-    const batchSize = 400;
-    const docs = snapshot.docs;
-    const publishedIds: string[] = [];
+      const [psSnap, themeSnap] = await Promise.all([
+        publishPs
+          ? problemStatementsCollection.where("status", "==", "DRAFT").get()
+          : Promise.resolve({ empty: true, docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] }),
+        publishThemes
+          ? themesCollection.where("status", "==", "DRAFT").get()
+          : Promise.resolve({ empty: true, docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] })
+      ]);
 
-    for (let i = 0; i < docs.length; i += batchSize) {
-      const chunk = docs.slice(i, i + batchSize);
-      const batch = firestore.batch();
-      chunk.forEach((docSnap) => {
-        batch.update(docSnap.ref, {
-          status: "LIVE",
-          publishedAt: now,
-          updatedAt: now
-        });
-        publishedIds.push(docSnap.id);
+      if (psSnap.empty && themeSnap.empty) {
+        sendData(res, { published: 0, themesPublished: 0, items: [], themes: [], scope });
+        return;
+      }
+
+      const now = FieldValue.serverTimestamp();
+      const batchSize = 400;
+      const publishedIds: string[] = [];
+      const publishedThemeIds: string[] = [];
+
+      const commitChunks = async (
+        docs: FirebaseFirestore.QueryDocumentSnapshot[],
+        ids: string[]
+      ) => {
+        for (let i = 0; i < docs.length; i += batchSize) {
+          const chunk = docs.slice(i, i + batchSize);
+          const batch = firestore.batch();
+          chunk.forEach((docSnap) => {
+            batch.update(docSnap.ref, {
+              status: "LIVE",
+              publishedAt: now,
+              updatedAt: now
+            });
+            ids.push(docSnap.id);
+          });
+          await batch.commit();
+        }
+      };
+
+      if (publishThemes) await commitChunks(themeSnap.docs, publishedThemeIds);
+
+      // Themes-only publish: also go-live Misc linked briefs so Challenges can select them.
+      let miscBriefDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+      if (publishThemes && !publishPs) {
+        const miscThemeIds = themeSnap.docs
+          .filter((d) => (d.data() as { category?: string }).category === "MISC")
+          .map((d) => d.id);
+        for (const themeId of miscThemeIds) {
+          const linked = await problemStatementsCollection
+            .where("themeId", "==", themeId)
+            .where("status", "==", "DRAFT")
+            .get();
+          miscBriefDocs = miscBriefDocs.concat(linked.docs);
+        }
+        if (miscBriefDocs.length) {
+          await commitChunks(miscBriefDocs, publishedIds);
+        }
+      }
+
+      if (publishPs) await commitChunks(psSnap.docs, publishedIds);
+
+      invalidateProblemStatements();
+
+      const items = [
+        ...(publishPs
+          ? psSnap.docs.map((docSnap) =>
+              publicProblemStatement({
+                id: docSnap.id,
+                ...(docSnap.data() as Omit<ProblemStatementDoc, "id">),
+                status: "LIVE",
+                publishedAt: new Date()
+              })
+            )
+          : []),
+        ...miscBriefDocs.map((docSnap) =>
+          publicProblemStatement({
+            id: docSnap.id,
+            ...(docSnap.data() as Omit<ProblemStatementDoc, "id">),
+            status: "LIVE",
+            publishedAt: new Date()
+          })
+        )
+      ];
+      const themes = publishThemes
+        ? themeSnap.docs.map((docSnap) =>
+            publicTheme({
+              id: docSnap.id,
+              ...(docSnap.data() as Omit<ThemeDoc, "id">),
+              status: "LIVE",
+              publishedAt: new Date()
+            })
+          )
+        : [];
+
+      sendData(res, {
+        published: publishedIds.length,
+        themesPublished: publishedThemeIds.length,
+        ids: publishedIds,
+        themeIds: publishedThemeIds,
+        items,
+        themes,
+        scope
       });
-      await batch.commit();
+    } catch (error) {
+      next(error);
     }
-
-    invalidateProblemStatements();
-
-    const items = docs.map((docSnap) =>
-      publicProblemStatement({
-        id: docSnap.id,
-        ...(docSnap.data() as Omit<ProblemStatementDoc, "id">),
-        status: "LIVE",
-        publishedAt: new Date()
-      })
-    );
-
-    sendData(res, { published: publishedIds.length, ids: publishedIds, items });
-  } catch (error) {
-    next(error);
   }
-});
+);
+
+adminRouter.post(
+  "/admin/themes/:themeId/publish",
+  validate({ params: adminThemeIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { themeId } = req.params as { themeId: string };
+      const themeRef = themesCollection.doc(themeId);
+      const themeSnap = await themeRef.get();
+      if (!themeSnap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Theme was not found.");
+      }
+      const data = themeSnap.data() as Omit<ThemeDoc, "id">;
+      if (data.status === "LIVE") {
+        sendData(res, publicTheme({ id: themeId, ...data }));
+        return;
+      }
+      const now = FieldValue.serverTimestamp();
+      await themeRef.update({
+        status: "LIVE",
+        publishedAt: now,
+        updatedAt: now
+      });
+
+      // Misc brief PS is created with the theme — publish it too.
+      if (data.category === "MISC") {
+        const psSnap = await problemStatementsCollection.where("themeId", "==", themeId).get();
+        const batch = firestore.batch();
+        psSnap.docs.forEach((docSnap) => {
+          if ((docSnap.data() as { status?: string }).status === "DRAFT") {
+            batch.update(docSnap.ref, {
+              status: "LIVE",
+              publishedAt: now,
+              updatedAt: now
+            });
+          }
+        });
+        if (!psSnap.empty) await batch.commit();
+      }
+
+      invalidateProblemStatements();
+      sendData(
+        res,
+        publicTheme({
+          id: themeId,
+          ...data,
+          status: "LIVE",
+          publishedAt: new Date()
+        })
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.post(
+  "/admin/problem-statements/:id/publish",
+  validate({ params: adminProblemStatementIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const ref = problemStatementsCollection.doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Problem statement was not found.");
+      }
+      const data = snap.data() as Omit<ProblemStatementDoc, "id">;
+      if (data.status === "LIVE") {
+        sendData(res, publicProblemStatement({ id, ...data }));
+        return;
+      }
+      const now = FieldValue.serverTimestamp();
+      await ref.update({
+        status: "LIVE",
+        publishedAt: now,
+        updatedAt: now
+      });
+      invalidateProblemStatements();
+      sendData(
+        res,
+        publicProblemStatement({
+          id,
+          ...data,
+          status: "LIVE",
+          publishedAt: new Date()
+        })
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 adminRouter.get(
   "/admin/teams/:teamId/presentation/download-url",
@@ -928,6 +1245,7 @@ adminRouter.post(
 
       const updated = await clearTeamChallengeSubmission(team);
       invalidateDirectoryTeamCaches();
+      invalidateProblemStatements();
       const hydrated = await hydrateTeam(updated);
       seedTeamCache(updated);
       sendData(res, publicTeam(hydrated));

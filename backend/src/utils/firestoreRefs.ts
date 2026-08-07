@@ -9,6 +9,7 @@ export const teamRequestsCollection = firestore.collection("teamRequests");
 export const notificationsCollection = firestore.collection("notifications");
 export const announcementsCollection = firestore.collection("announcements");
 export const problemStatementsCollection = firestore.collection("problemStatements");
+export const themesCollection = firestore.collection("themes");
 export const agentLocksCollection = firestore.collection("agentLocks");
 
 export function normalizeEmail(email: string) {

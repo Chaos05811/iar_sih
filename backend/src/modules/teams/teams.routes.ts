@@ -7,6 +7,7 @@ import {
   getCachedApprovedTeams,
   getCachedTeamsList,
   invalidateDirectoryCaches,
+  invalidateProblemStatements,
   setCachedApprovedTeams,
   setCachedTeamsList
 } from "../../cache/listCache.js";
@@ -1026,6 +1027,7 @@ teamsRouter.post(
       });
 
       if (bag.team) {
+        invalidateProblemStatements();
         seedTeamCache(bag.team);
         sendData(res, publicTeamLight(bag.team));
         void pushSquadToTeam(teamId, bag.team.memberEmails, bag.team);

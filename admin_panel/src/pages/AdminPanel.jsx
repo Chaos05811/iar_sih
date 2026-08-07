@@ -12,6 +12,16 @@ const NAV = [
 
 const TEAM_FILTERS = ["PENDING", "APPROVED", "REJECTED", "DRAFT", "ALL"];
 const ROLE_FILTERS = ["ALL", "LEADER", "MEMBER", "INDIVIDUAL", "ADMIN"];
+const PLAYER_SORTS = [
+  { id: "newest", label: "Newly joined" },
+  { id: "alpha", label: "A–Z" }
+];
+
+function playerJoinedAt(user) {
+  if (!user?.createdAt) return 0;
+  const t = new Date(user.createdAt).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
 
 function formatDate(value) {
   if (!value) return "—";
@@ -137,11 +147,21 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [section, setSection] = useState("teams");
   const [teamFilter, setTeamFilter] = useState("PENDING");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [playerSort, setPlayerSort] = useState("newest");
   const [userQuery, setUserQuery] = useState("");
   const [allTeams, setAllTeams] = useState([]);
   const [users, setUsers] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [problems, setProblems] = useState([]);
+  const [themes, setThemes] = useState([]);
+  const [selectedThemeId, setSelectedThemeId] = useState(null);
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
+  const [psModalOpen, setPsModalOpen] = useState(false);
+  const [themeForm, setThemeForm] = useState({
+    name: "",
+    description: "",
+    category: "HARDWARE"
+  });
   const [selectedTeamId, setSelectedTeamId] = useState(null);
   const [selectedTeam, setSelectedTeam] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -169,6 +189,24 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     [allTeams]
   );
 
+  const sortedUsers = useMemo(() => {
+    const list = [...users];
+    if (playerSort === "alpha") {
+      list.sort((a, b) =>
+        String(a.name || "").localeCompare(String(b.name || ""), undefined, {
+          sensitivity: "base"
+        })
+      );
+    } else {
+      list.sort(
+        (a, b) =>
+          playerJoinedAt(b) - playerJoinedAt(a) ||
+          String(a.name || "").localeCompare(String(b.name || ""))
+      );
+    }
+    return list;
+  }, [users, playerSort]);
+
   const pendingCount = useMemo(
     () => allTeams.filter((t) => t.state === "PENDING").length,
     [allTeams]
@@ -177,6 +215,44 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const draftProblemCount = useMemo(
     () => problems.filter((p) => p.status === "DRAFT").length,
     [problems]
+  );
+
+  const draftThemeCount = useMemo(
+    () => themes.filter((t) => t.status === "DRAFT").length,
+    [themes]
+  );
+
+  const draftPublishCount = draftProblemCount + draftThemeCount;
+
+  const selectedTheme = useMemo(
+    () => themes.find((t) => t.id === selectedThemeId) || null,
+    [themes, selectedThemeId]
+  );
+
+  const themeProblems = useMemo(() => {
+    if (!selectedThemeId) return [];
+    return problems
+      .filter((p) => p.themeId === selectedThemeId)
+      .sort((a, b) => {
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tb - ta;
+      });
+  }, [problems, selectedThemeId]);
+
+  const hardwareThemes = useMemo(
+    () => themes.filter((t) => t.category === "HARDWARE"),
+    [themes]
+  );
+
+  const softwareThemes = useMemo(
+    () => themes.filter((t) => t.category === "SOFTWARE"),
+    [themes]
+  );
+
+  const miscThemes = useMemo(
+    () => themes.filter((t) => t.category === "MISC"),
+    [themes]
   );
 
   const mergeTeamLocal = useCallback((updated) => {
@@ -206,16 +282,22 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       setLoading(true);
       setError("");
       try {
-        const [teamData, userData, news, ps] = await Promise.all([
+        const [teamData, userData, news, ps, themeData] = await Promise.all([
           api.getAdminTeams(),
           api.getUsers({ role: nextRoleFilter, q: nextQuery }),
           api.getAnnouncements(),
-          api.getProblemStatements()
+          api.getProblemStatements(),
+          api.getThemes()
         ]);
         setAllTeams(teamData);
         setUsers(userData);
         setAnnouncements(news);
-        setProblems(ps);
+        setProblems(Array.isArray(ps) ? ps : []);
+        setThemes(Array.isArray(themeData) ? themeData : []);
+        setSelectedThemeId((current) => {
+          if (themeData?.some((t) => t.id === current)) return current;
+          return themeData?.[0]?.id ?? null;
+        });
         setSelectedTeamId((current) => {
           if (teamData.some((t) => t.id === current)) return current;
           const filtered =
@@ -488,43 +570,177 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     });
   }
 
-  async function postProblem(event) {
+  async function postTheme(event) {
     event.preventDefault();
     await flash(async () => {
-      const created = await api.createProblemStatement(problemForm);
-      setProblems((cur) => [created, ...cur]);
-      setProblemForm({ title: "", description: "" });
-      setNotice(`"${created.title}" saved as draft. Publish when ready for Challenges.`);
+      const created = await api.createTheme(themeForm);
+      setThemes((cur) => {
+        const next = [created, ...cur.filter((t) => t.id !== created.id)];
+        next.sort((a, b) => {
+          const ra =
+            a.category === "HARDWARE" ? 0 : a.category === "SOFTWARE" ? 1 : a.category === "MISC" ? 2 : 9;
+          const rb =
+            b.category === "HARDWARE" ? 0 : b.category === "SOFTWARE" ? 1 : b.category === "MISC" ? 2 : 9;
+          if (ra !== rb) return ra - rb;
+          return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name);
+        });
+        return next;
+      });
+      setSelectedThemeId(created.id);
+      setThemeForm({ name: "", description: "", category: "HARDWARE" });
+      setThemeModalOpen(false);
+      setNotice(`Theme "${created.name}" saved as draft.`);
     });
   }
 
-  async function publishAllDrafts() {
-    if (draftProblemCount === 0) {
-      setError("No draft problem statements to publish.");
+  async function postProblem(event) {
+    event.preventDefault();
+    if (!selectedThemeId) {
+      setError("Select a theme first.");
+      return;
+    }
+    await flash(async () => {
+      const created = await api.createProblemStatement({
+        ...problemForm,
+        themeId: selectedThemeId
+      });
+      setProblems((cur) => [created, ...cur]);
+      setProblemForm({ title: "", description: "" });
+      setPsModalOpen(false);
+      setNotice(`"${created.title}" saved as draft under this theme.`);
+    });
+  }
+
+  async function applyPublishResult(result) {
+    if (result.items?.length || result.themes?.length) {
+      if (result.items?.length) {
+        const byId = new Map(result.items.map((p) => [p.id, p]));
+        setProblems((cur) => cur.map((p) => (byId.has(p.id) ? byId.get(p.id) : p)));
+      }
+      if (result.themes?.length) {
+        const byId = new Map(result.themes.map((t) => [t.id, t]));
+        setThemes((cur) => cur.map((t) => (byId.has(t.id) ? byId.get(t.id) : t)));
+      }
+      return;
+    }
+    if (result.id && result.name && result.category) {
+      setThemes((cur) => cur.map((t) => (t.id === result.id ? { ...t, ...result } : t)));
+      return;
+    }
+    if (result.id && result.title) {
+      setProblems((cur) => cur.map((p) => (p.id === result.id ? { ...p, ...result } : p)));
+      return;
+    }
+    await loadCore();
+  }
+
+  async function publishDrafts(scope) {
+    const labels = {
+      all: {
+        empty: "No draft themes or problem statements to publish.",
+        confirm: `Publish everything now?\n\n${draftThemeCount} theme(s) · ${draftProblemCount} problem statement(s)\n\nAll go live on Challenges together.`,
+        done: (themeCount, psCount) =>
+          `Published ${themeCount} theme(s) and ${psCount} problem statement(s).`
+      },
+      themes: {
+        empty: "No draft themes to publish.",
+        confirm: `Publish all ${draftThemeCount} draft theme(s)?\n\nProblem statements stay draft until you publish them separately.`,
+        done: (themeCount) => `Published ${themeCount} theme(s). Problem statements unchanged.`
+      },
+      problemStatements: {
+        empty: "No draft problem statements to publish.",
+        confirm: `Publish all ${draftProblemCount} draft problem statement(s)?\n\nThemes stay as they are. Briefs under draft themes stay hidden on Challenges until their theme is live.`,
+        done: (_t, psCount) => `Published ${psCount} problem statement(s).`
+      }
+    };
+    const copy = labels[scope] || labels.all;
+    const hasDrafts =
+      scope === "themes"
+        ? draftThemeCount > 0
+        : scope === "problemStatements"
+          ? draftProblemCount > 0
+          : draftPublishCount > 0;
+    if (!hasDrafts) {
+      setError(copy.empty);
+      return;
+    }
+    if (!window.confirm(copy.confirm)) return;
+    await flash(async () => {
+      const result = await api.publishProblemStatements(scope);
+      const psCount = result.published ?? result.items?.length ?? 0;
+      const themeCount = result.themesPublished ?? result.themes?.length ?? 0;
+      await applyPublishResult(result);
+      setNotice(
+        psCount + themeCount > 0 ? copy.done(themeCount, psCount) : "No drafts were published."
+      );
+    });
+  }
+
+  async function publishOneTheme(theme) {
+    if (!theme || theme.status === "LIVE") return;
+    if (!window.confirm(`Publish theme "${theme.name}" now?`)) return;
+    await flash(async () => {
+      const updated = await api.publishTheme(theme.id);
+      setThemes((cur) => cur.map((t) => (t.id === updated.id ? { ...t, ...updated } : t)));
+      if (theme.category === "MISC") {
+        const ps = await api.getProblemStatements();
+        setProblems(Array.isArray(ps) ? ps : []);
+      }
+      setNotice(
+        theme.category === "MISC"
+          ? `Theme "${updated.name}" and its brief are live.`
+          : `Theme "${updated.name}" is live.`
+      );
+    });
+  }
+
+  async function publishOneProblem(ps) {
+    if (!ps || ps.status === "LIVE") return;
+    const parent = themes.find((t) => t.id === ps.themeId);
+    const warn =
+      parent && parent.status !== "LIVE"
+        ? `\n\nNote: its theme "${parent.name}" is still draft, so this brief stays hidden on Challenges until the theme is published.`
+        : "";
+    if (!window.confirm(`Publish problem statement "${ps.title}"?${warn}`)) return;
+    await flash(async () => {
+      const updated = await api.publishProblemStatement(ps.id);
+      setProblems((cur) => cur.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
+      setNotice(`"${updated.title}" is live.`);
+    });
+  }
+
+  async function publishThemeDrafts(theme) {
+    if (!theme) return;
+    const drafts = problems.filter((p) => p.themeId === theme.id && p.status === "DRAFT");
+    const themeDraft = theme.status === "DRAFT";
+    if (!themeDraft && drafts.length === 0) {
+      setError("Nothing draft under this theme.");
       return;
     }
     if (
       !window.confirm(
-        `Publish all ${draftProblemCount} draft problem statement(s)? They will appear on Challenges for all students.`
+        `Publish for "${theme.name}"?\n\n${themeDraft ? "1 theme" : "Theme already live"} · ${drafts.length} draft problem statement(s)`
       )
     ) {
       return;
     }
     await flash(async () => {
-      const result = await api.publishProblemStatements();
-      const count = result.published ?? result.items?.length ?? 0;
-      if (result.items?.length) {
-        const byId = new Map(result.items.map((p) => [p.id, p]));
-        setProblems((cur) =>
-          cur.map((p) => (byId.has(p.id) ? byId.get(p.id) : p))
+      if (themeDraft) {
+        const updatedTheme = await api.publishTheme(theme.id);
+        setThemes((cur) =>
+          cur.map((t) => (t.id === updatedTheme.id ? { ...t, ...updatedTheme } : t))
         );
-      } else {
-        await loadCore();
+      }
+      const updatedList = [];
+      for (const ps of drafts) {
+        updatedList.push(await api.publishProblemStatement(ps.id));
+      }
+      if (updatedList.length) {
+        const byId = new Map(updatedList.map((p) => [p.id, p]));
+        setProblems((cur) => cur.map((p) => (byId.has(p.id) ? byId.get(p.id) : p)));
       }
       setNotice(
-        count > 0
-          ? `${count} problem statement(s) are now live on Challenges.`
-          : "No drafts were published."
+        `Published ${themeDraft ? "theme + " : ""}${updatedList.length} problem statement(s) for "${theme.name}".`
       );
     });
   }
@@ -535,6 +751,24 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       await api.deleteProblemStatement(ps.id);
       setProblems((cur) => cur.filter((p) => p.id !== ps.id));
       setNotice("Problem statement removed.");
+    });
+  }
+
+  async function removeTheme(theme) {
+    const nested = problems.filter((p) => p.themeId === theme.id).length;
+    if (
+      !window.confirm(
+        `Delete theme "${theme.name}"?\n\nThis also deletes ${nested} nested problem statement(s) and clears any team selections for them.`
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      await api.deleteTheme(theme.id);
+      setThemes((cur) => cur.filter((t) => t.id !== theme.id));
+      setProblems((cur) => cur.filter((p) => p.themeId !== theme.id));
+      setSelectedThemeId((cur) => (cur === theme.id ? null : cur));
+      setNotice(`Theme "${theme.name}" deleted.`);
     });
   }
 
@@ -836,6 +1070,18 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     </button>
                   ))}
                 </div>
+                <div className="ap-chips" aria-label="Sort players">
+                  {PLAYER_SORTS.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={`ap-chip${playerSort === s.id ? " is-active" : ""}`}
+                      onClick={() => setPlayerSort(s.id)}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
                 <form
                   className="ap-search"
                   onSubmit={(e) => {
@@ -857,7 +1103,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
 
             {loading ? (
               <Empty>Loading players…</Empty>
-            ) : users.length === 0 ? (
+            ) : sortedUsers.length === 0 ? (
               <Empty>No players match.</Empty>
             ) : (
               <div className="ap-table-wrap">
@@ -875,7 +1121,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {users.map((user) => (
+                    {sortedUsers.map((user) => (
                       <tr key={user.email}>
                         <td>
                           <strong>{user.name}</strong>
@@ -1139,11 +1385,349 @@ export default function AdminPanel({ adminUser, onSignOut }) {
         {section === "problems" && (
           <div className="ap-grid ap-grid--split">
             <section className="ap-panel">
-              <div className="ap-panel-head">
-                <h3>Add problem statement</h3>
-                <p className="ap-muted">
-                  New briefs stay as drafts until you publish all drafts together.
-                </p>
+              <div className="ap-panel-head ap-panel-head--wrap">
+                <div>
+                  <h3>Themes</h3>
+                  <p className="ap-muted">
+                    Publish themes first, then problem statements — or publish everything at once.
+                  </p>
+                </div>
+                <div className="ap-inline-actions">
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn--ghost"
+                    disabled={saving}
+                    onClick={() => {
+                      setThemeForm({ name: "", description: "", category: "HARDWARE" });
+                      setThemeModalOpen(true);
+                    }}
+                  >
+                    Add theme
+                  </button>
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn--ghost"
+                    disabled={saving || draftThemeCount === 0}
+                    onClick={() => publishDrafts("themes")}
+                  >
+                    Publish themes
+                  </button>
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn--ghost"
+                    disabled={saving || draftProblemCount === 0}
+                    onClick={() => publishDrafts("problemStatements")}
+                  >
+                    Publish problem statements
+                  </button>
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn--cyan"
+                    disabled={saving || draftPublishCount === 0}
+                    onClick={() => publishDrafts("all")}
+                  >
+                    Publish all
+                  </button>
+                </div>
+              </div>
+
+              <p className="ap-muted ap-theme-stats">
+                {draftThemeCount} draft theme · {draftProblemCount} draft PS ·{" "}
+                {themes.filter((t) => t.status === "LIVE").length} live theme ·{" "}
+                {problems.filter((p) => p.status === "LIVE").length} live PS
+              </p>
+
+              {themes.length === 0 ? (
+                <Empty>No themes yet. Add a Hardware or Software theme to start.</Empty>
+              ) : (
+                <div className="ap-theme-groups">
+                  {[
+                    { key: "HARDWARE", label: "Hardware", list: hardwareThemes, tone: "is-hw" },
+                    { key: "SOFTWARE", label: "Software", list: softwareThemes, tone: "is-sw" },
+                    {
+                      key: "MISC",
+                      label: "Misc — Student Innovation",
+                      list: miscThemes,
+                      tone: "is-misc"
+                    }
+                  ].map((group) => (
+                    <div key={group.key} className="ap-theme-group">
+                      <div className={`ap-theme-group-label ${group.tone}`}>
+                        {group.label}
+                      </div>
+                      {group.list.length === 0 ? (
+                        <p className="ap-muted">No {group.label.toLowerCase()} themes.</p>
+                      ) : (
+                        <div className="ap-theme-list">
+                          {group.list.map((theme) => {
+                            const count = problems.filter((p) => p.themeId === theme.id).length;
+                            return (
+                              <button
+                                type="button"
+                                key={theme.id}
+                                className={`ap-theme-row${
+                                  selectedThemeId === theme.id ? " is-active" : ""
+                                }`}
+                                onClick={() => setSelectedThemeId(theme.id)}
+                              >
+                                <div className="ap-theme-row-main">
+                                  <strong>{theme.name}</strong>
+                                  <StatusBadge
+                                    state={theme.status === "DRAFT" ? "DRAFT" : "LIVE"}
+                                  />
+                                </div>
+                                <span className="ap-muted">
+                                  {theme.category === "MISC"
+                                    ? "Direct brief (select on Challenges)"
+                                    : `${count} problem statement(s)`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="ap-panel">
+              {selectedTheme ? (
+                <>
+                  <div className="ap-panel-head ap-panel-head--wrap">
+                    <div>
+                      <span
+                        className={`ap-theme-chip ${
+                          selectedTheme.category === "HARDWARE"
+                            ? "is-hw"
+                            : selectedTheme.category === "SOFTWARE"
+                              ? "is-sw"
+                              : "is-misc"
+                        }`}
+                      >
+                        {selectedTheme.category === "MISC"
+                          ? "MISC — STUDENT INNOVATION"
+                          : selectedTheme.category}
+                      </span>
+                      <h3>{selectedTheme.name}</h3>
+                      <p className="ap-muted">
+                        {selectedTheme.category === "MISC"
+                          ? "This theme is the brief. Students select it directly on Challenges — no nested problem statements."
+                          : "Open Add to create a problem statement under this theme."}
+                      </p>
+                      {selectedTheme.description ? (
+                        <p className="ap-theme-desc">{selectedTheme.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="ap-inline-actions">
+                      {selectedTheme.category !== "MISC" && (
+                        <button
+                          type="button"
+                          className="ap-btn"
+                          disabled={saving}
+                          onClick={() => {
+                            setProblemForm({ title: "", description: "" });
+                            setPsModalOpen(true);
+                          }}
+                        >
+                          Add problem statement
+                        </button>
+                      )}
+                      {selectedTheme.status === "DRAFT" && (
+                        <button
+                          type="button"
+                          className="ap-btn ap-btn--cyan"
+                          disabled={saving}
+                          onClick={() => publishOneTheme(selectedTheme)}
+                        >
+                          Publish theme
+                        </button>
+                      )}
+                      {selectedTheme.category !== "MISC" && (
+                        <button
+                          type="button"
+                          className="ap-btn ap-btn--ghost"
+                          disabled={
+                            saving ||
+                            (selectedTheme.status !== "DRAFT" &&
+                              !themeProblems.some((p) => p.status === "DRAFT"))
+                          }
+                          onClick={() => publishThemeDrafts(selectedTheme)}
+                        >
+                          Publish theme drafts
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="ap-btn ap-btn--sm ap-btn--danger"
+                        disabled={saving}
+                        onClick={() => removeTheme(selectedTheme)}
+                      >
+                        Delete theme
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="ap-feed">
+                    {selectedTheme.category === "MISC" ? (
+                      themeProblems.length === 0 ? (
+                        <Empty>
+                          Linked brief missing. Delete and re-add this Misc theme so the selectable
+                          brief is created.
+                        </Empty>
+                      ) : (
+                        themeProblems.map((ps) => (
+                          <article key={ps.id} className="ap-feed-card">
+                            <div className="ap-feed-meta">
+                              <div className="ap-feed-title-row">
+                                <strong>Linked brief (auto)</strong>
+                                <StatusBadge state={ps.status === "DRAFT" ? "DRAFT" : "LIVE"} />
+                              </div>
+                            </div>
+                            <p>{ps.description}</p>
+                            <small>
+                              Publishes with the theme · {formatDate(ps.createdAt)}
+                              {ps.status === "LIVE" && ps.publishedAt
+                                ? ` · Live ${formatDate(ps.publishedAt)}`
+                                : ""}
+                            </small>
+                          </article>
+                        ))
+                      )
+                    ) : themeProblems.length === 0 ? (
+                      <Empty>No problem statements in this theme yet.</Empty>
+                    ) : (
+                      themeProblems.map((ps) => (
+                        <article key={ps.id} className="ap-feed-card">
+                          <div className="ap-feed-meta">
+                            <div className="ap-feed-title-row">
+                              <strong>{ps.title}</strong>
+                              <StatusBadge state={ps.status === "DRAFT" ? "DRAFT" : "LIVE"} />
+                            </div>
+                            <div className="ap-inline-actions">
+                              {ps.status === "DRAFT" && (
+                                <button
+                                  type="button"
+                                  className="ap-btn ap-btn--sm ap-btn--cyan"
+                                  disabled={saving}
+                                  onClick={() => publishOneProblem(ps)}
+                                >
+                                  Publish
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="ap-btn ap-btn--sm ap-btn--danger"
+                                disabled={saving}
+                                onClick={() => removeProblem(ps)}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                          <p>{ps.description}</p>
+                          <small>
+                            {ps.postedByEmail} · {formatDate(ps.createdAt)}
+                            {ps.status === "LIVE" && ps.publishedAt
+                              ? ` · Live ${formatDate(ps.publishedAt)}`
+                              : ""}
+                          </small>
+                        </article>
+                      ))
+                    )}
+                  </div>
+                </>
+              ) : (
+                <Empty>Select a theme to manage its problem statements.</Empty>
+              )}
+            </section>
+          </div>
+        )}
+
+        {themeModalOpen && (
+          <div className="ap-modal-overlay" role="dialog" aria-modal="true">
+            <div className="ap-modal ap-modal--wide">
+              <div className="ap-modal-head">
+                <h3>Add theme</h3>
+                <button
+                  type="button"
+                  className="ap-btn ap-btn--sm ap-btn--ghost"
+                  onClick={() => setThemeModalOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+              <form className="ap-form" onSubmit={postTheme}>
+                <label className="ap-field">
+                  <span>Category</span>
+                  <select
+                    value={themeForm.category}
+                    onChange={(e) =>
+                      setThemeForm((f) => ({ ...f, category: e.target.value }))
+                    }
+                    required
+                  >
+                    <option value="HARDWARE">Hardware</option>
+                    <option value="SOFTWARE">Software</option>
+                    <option value="MISC">Misc — Student Innovation</option>
+                  </select>
+                </label>
+                <label className="ap-field">
+                  <span>Theme name</span>
+                  <input
+                    value={themeForm.name}
+                    onChange={(e) => setThemeForm((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="e.g. Smart Automation"
+                    required
+                    minLength={2}
+                  />
+                </label>
+                <label className="ap-field">
+                  <span>
+                    {themeForm.category === "MISC" ? "Brief (required)" : "Description"}
+                  </span>
+                  <textarea
+                    value={themeForm.description}
+                    onChange={(e) =>
+                      setThemeForm((f) => ({ ...f, description: e.target.value }))
+                    }
+                    placeholder={
+                      themeForm.category === "MISC"
+                        ? "Full student-innovation brief — students select this theme directly…"
+                        : "Short overview of this theme (optional)…"
+                    }
+                    rows={themeForm.category === "MISC" ? 10 : 5}
+                    maxLength={8000}
+                    required={themeForm.category === "MISC"}
+                    minLength={themeForm.category === "MISC" ? 10 : undefined}
+                  />
+                </label>
+                <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
+                  Save theme as draft
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {psModalOpen && selectedTheme && (
+          <div className="ap-modal-overlay" role="dialog" aria-modal="true">
+            <div className="ap-modal ap-modal--wide">
+              <div className="ap-modal-head">
+                <div>
+                  <h3>Add problem statement</h3>
+                  <p className="ap-muted">
+                    Theme: {selectedTheme.name} ({selectedTheme.category})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="ap-btn ap-btn--sm ap-btn--ghost"
+                  onClick={() => setPsModalOpen(false)}
+                >
+                  Close
+                </button>
               </div>
               <form className="ap-form" onSubmit={postProblem}>
                 <label className="ap-field">
@@ -1157,74 +1741,23 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                   />
                 </label>
                 <label className="ap-field">
-                  <span>Description</span>
+                  <span>Full problem statement</span>
                   <textarea
                     value={problemForm.description}
                     onChange={(e) =>
                       setProblemForm((f) => ({ ...f, description: e.target.value }))
                     }
-                    placeholder="Full problem brief…"
+                    placeholder="Paste the full brief…"
                     required
                     minLength={10}
-                    rows={8}
+                    rows={12}
                   />
                 </label>
-                <button type="submit" className="ap-btn ap-btn--ghost" disabled={saving}>
+                <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
                   Save as draft
                 </button>
               </form>
-            </section>
-
-            <section className="ap-panel">
-              <div className="ap-panel-head ap-panel-head--wrap">
-                <div>
-                  <h3>Library</h3>
-                  <p className="ap-muted">
-                    {draftProblemCount} draft ·{" "}
-                    {problems.filter((p) => p.status === "LIVE").length} live
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="ap-btn ap-btn--cyan"
-                  disabled={saving || draftProblemCount === 0}
-                  onClick={publishAllDrafts}
-                >
-                  Publish all drafts
-                </button>
-              </div>
-              <div className="ap-feed">
-                {problems.length === 0 ? (
-                  <Empty>No problem statements yet.</Empty>
-                ) : (
-                  problems.map((ps) => (
-                    <article key={ps.id} className="ap-feed-card">
-                      <div className="ap-feed-meta">
-                        <div className="ap-feed-title-row">
-                          <strong>{ps.title}</strong>
-                          <StatusBadge state={ps.status === "DRAFT" ? "DRAFT" : "LIVE"} />
-                        </div>
-                        <button
-                          type="button"
-                          className="ap-btn ap-btn--sm ap-btn--danger"
-                          disabled={saving}
-                          onClick={() => removeProblem(ps)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                      <p>{ps.description}</p>
-                      <small>
-                        {ps.postedByEmail} · {formatDate(ps.createdAt)}
-                        {ps.status === "LIVE" && ps.publishedAt
-                          ? ` · Live ${formatDate(ps.publishedAt)}`
-                          : ""}
-                      </small>
-                    </article>
-                  ))
-                )}
-              </div>
-            </section>
+            </div>
           </div>
         )}
       </main>

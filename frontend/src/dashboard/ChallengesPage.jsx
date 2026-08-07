@@ -6,23 +6,10 @@ import { subscribeSquadLive } from '../lib/liveTeam';
 import { loadMyTeam } from './teamStore';
 
 /** Module cache — paint instantly on remount */
-let lastChallenges = null;
+let lastCatalog = null;
 
 const PPT_ACCEPT =
   '.ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation';
-
-function formatDate(value) {
-  if (!value) return '';
-  try {
-    return new Date(value).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return '';
-  }
-}
 
 function formatFileSize(bytes) {
   if (!bytes || bytes <= 0) return '';
@@ -38,34 +25,103 @@ function defaultPptMime(file) {
   return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 }
 
-/** Matches GET /problem-statements order (live, createdAt desc). */
-function orderedLiveItems(items) {
-  return items
-    .filter((ps) => ps.status !== 'DRAFT')
-    .sort((a, b) => {
-      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-      return tb - ta || String(a.title).localeCompare(String(b.title));
-    });
+function flattenPs(themes) {
+  return (themes || []).flatMap((t) =>
+    (t.problemStatements || []).map((ps) => ({
+      ...ps,
+      themeName: t.name,
+      themeCategory: t.category,
+    }))
+  );
 }
 
-function formatPsNumber(value) {
-  if (typeof value === 'number' && value > 0) return String(value).padStart(2, '0');
-  return null;
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Opens the system print dialog for the brief only (Save as PDF). No blank tab. */
+function downloadPsPdf(ps) {
+  const title = String(ps?.title || 'Problem Statement');
+  const body = String(ps?.description || '');
+  const meta = [ps?.themeCategory, ps?.themeName].filter(Boolean).join(' · ') || 'Challenge brief';
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title>
+<style>
+  @page { margin: 16mm; size: auto; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #1a1a1a; }
+  body { font-family: Georgia, 'Times New Roman', serif; line-height: 1.65; font-size: 14px; }
+  .sheet { padding: 0; }
+  h1 { font-size: 22px; margin: 0 0 8px; font-family: system-ui, sans-serif; font-weight: 700; }
+  .meta { color: #555; font-size: 12px; margin: 0 0 22px; font-family: system-ui, sans-serif; }
+  .body { white-space: pre-wrap; word-break: break-word; }
+</style></head><body>
+<div class="sheet">
+  <h1>${escapeHtml(title)}</h1>
+  <p class="meta">${escapeHtml(meta)}</p>
+  <div class="body">${escapeHtml(body)}</div>
+</div>
+</body></html>`;
+
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('title', 'Print problem statement');
+  iframe.style.cssText =
+    'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+  document.body.appendChild(iframe);
+
+  const win = iframe.contentWindow;
+  const doc = iframe.contentDocument || win?.document;
+  if (!win || !doc) {
+    iframe.remove();
+    return;
+  }
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    try {
+      iframe.remove();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  win.onafterprint = cleanup;
+  setTimeout(() => {
+    try {
+      win.focus();
+      win.print();
+    } catch {
+      cleanup();
+    }
+    // Fallback if onafterprint never fires (some browsers)
+    setTimeout(cleanup, 60_000);
+  }, 300);
 }
 
 /**
- * Challenges — problem statements posted by admin.
- * Team lead selects one brief; members see only the chosen brief after confirmation.
+ * Challenges — Hardware / Software themes → problem statements → select + PPT.
  */
 export default function ChallengesPage() {
-  const [items, setItems] = useState(() => lastChallenges || []);
-  const [loading, setLoading] = useState(!lastChallenges);
+  const [catalog, setCatalog] = useState(() => lastCatalog || { themes: [] });
+  const [loading, setLoading] = useState(!lastCatalog);
   const [error, setError] = useState('');
-  const [expandedId, setExpandedId] = useState(null);
   const [myTeam, setMyTeam] = useState(() => loadMyTeam());
   const [teamSnapshot, setTeamSnapshot] = useState(null);
+
+  const [category, setCategory] = useState(null); // 'HARDWARE' | 'SOFTWARE' | 'MISC' | null
+  const [activeThemeId, setActiveThemeId] = useState(null);
+  const [viewerPs, setViewerPs] = useState(null);
   const [confirmPs, setConfirmPs] = useState(null);
+
   const [selecting, setSelecting] = useState(false);
   const [selectError, setSelectError] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -76,36 +132,41 @@ export default function ChallengesPage() {
   const isTeamMember = myTeam?.status === 'active';
   const teamId = myTeam?.teamId || teamSnapshot?.id;
   const selectedPsId = teamSnapshot?.problemStatementId ?? null;
-  const storedPsNumber = teamSnapshot?.problemStatementNumber ?? null;
 
-  const orderedItems = useMemo(() => orderedLiveItems(items), [items]);
-  const numberById = useMemo(() => {
-    const map = new Map();
-    orderedItems.forEach((ps, index) => {
-      map.set(ps.id, String(index + 1).padStart(2, '0'));
-    });
-    return map;
-  }, [orderedItems]);
-
-  const selectedInList = selectedPsId
-    ? orderedItems.find((ps) => ps.id === selectedPsId)
-    : null;
+  const allPs = useMemo(() => flattenPs(catalog.themes), [catalog.themes]);
+  const selectedInList = selectedPsId ? allPs.find((ps) => ps.id === selectedPsId) : null;
   const hasActiveSelection = Boolean(selectedInList);
   const selectionStale = Boolean(selectedPsId) && !selectedInList;
   const presentation = hasActiveSelection ? teamSnapshot?.presentation ?? null : null;
 
-  const load = useCallback(async ({ quiet } = {}) => {
-    if (!quiet) setLoading(true);
+  const hardwareThemes = useMemo(
+    () => (catalog.themes || []).filter((t) => t.category === 'HARDWARE'),
+    [catalog.themes]
+  );
+  const softwareThemes = useMemo(
+    () => (catalog.themes || []).filter((t) => t.category === 'SOFTWARE'),
+    [catalog.themes]
+  );
+  const miscThemes = useMemo(
+    () => (catalog.themes || []).filter((t) => t.category === 'MISC'),
+    [catalog.themes]
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
     setError('');
     try {
       const data = await api.getProblemStatements();
-      const list = Array.isArray(data) ? data : [];
-      lastChallenges = list;
-      setItems(list);
+      const next =
+        data && Array.isArray(data.themes)
+          ? data
+          : { themes: Array.isArray(data) ? [] : data?.themes || [] };
+      lastCatalog = next;
+      setCatalog(next);
     } catch (err) {
-      if (!lastChallenges) {
+      if (!lastCatalog) {
         setError(err?.message || 'Could not load challenges.');
-        setItems([]);
+        setCatalog({ themes: [] });
       }
     } finally {
       setLoading(false);
@@ -119,7 +180,6 @@ export default function ChallengesPage() {
   useEffect(() => {
     const email = auth.currentUser?.email?.trim().toLowerCase();
     if (!email) return undefined;
-
     return subscribeSquadLive(email, ({ myTeam: nextMy, team }) => {
       if (nextMy) setMyTeam(nextMy);
       if (team) setTeamSnapshot(team);
@@ -129,7 +189,8 @@ export default function ChallengesPage() {
   useEffect(() => {
     if (!myTeam?.teamId) return undefined;
     let cancelled = false;
-    api.getMyTeam()
+    api
+      .getMyTeam()
       .then((data) => {
         if (!cancelled && data?.team) setTeamSnapshot(data.team);
       })
@@ -142,7 +203,8 @@ export default function ChallengesPage() {
   useEffect(() => {
     if (!selectionStale || !myTeam?.teamId) return undefined;
     let cancelled = false;
-    api.getMyTeam()
+    api
+      .getMyTeam()
       .then((data) => {
         if (!cancelled && data?.team) setTeamSnapshot(data.team);
       })
@@ -152,35 +214,17 @@ export default function ChallengesPage() {
     };
   }, [selectionStale, myTeam?.teamId]);
 
-  useEffect(() => {
-    if (hasActiveSelection && selectedPsId) setExpandedId(selectedPsId);
-  }, [hasActiveSelection, selectedPsId]);
-
-  const visibleItems =
-    isTeamMember && hasActiveSelection ? [selectedInList] : orderedItems;
-
-  function displayNumber(ps) {
-    if (hasActiveSelection && ps.id === selectedPsId) {
-      const stored = formatPsNumber(storedPsNumber);
-      if (stored) return stored;
-    }
-    return numberById.get(ps.id) || '--';
-  }
-
-  function toggleExpand(id) {
-    if (isTeamMember && hasActiveSelection) return;
-    setExpandedId((prev) => (prev === id ? null : id));
-  }
-
-  async function confirmSelection() {
-    if (!confirmPs || !teamId || selecting) return;
+  async function confirmSelection(ps) {
+    if (!ps || !teamId || selecting || hasActiveSelection) return;
     setSelecting(true);
     setSelectError('');
     try {
-      const updated = await api.selectProblemStatement(teamId, confirmPs.id);
+      const updated = await api.selectProblemStatement(teamId, ps.id);
       setTeamSnapshot((prev) => ({ ...(prev || {}), ...updated }));
       setConfirmPs(null);
-      setExpandedId(confirmPs.id);
+      setViewerPs(null);
+      // Refresh catalog so selectedByTeamsCount updates
+      load();
     } catch (err) {
       setSelectError(err?.message || 'Could not confirm selection.');
     } finally {
@@ -191,7 +235,6 @@ export default function ChallengesPage() {
   async function handleUpload(file) {
     if (!file || !teamId || uploading || !hasActiveSelection) return;
     setUploadError('');
-
     const mimeType = defaultPptMime(file);
     if (
       !PPT_ACCEPT.includes(mimeType) &&
@@ -201,35 +244,13 @@ export default function ChallengesPage() {
       setUploadError('Only PowerPoint files (.ppt, .pptx) are allowed.');
       return;
     }
-
     if (file.size > 25 * 1024 * 1024) {
       setUploadError('File is too large. Maximum size is 25 MB.');
       return;
     }
-
     setUploading(true);
     try {
-      const { uploadUrl, storagePath } = await api.getPresentationUploadUrl(teamId, {
-        fileName: file.name,
-        mimeType,
-        sizeBytes: file.size,
-      });
-
-      const putRes = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': mimeType },
-        body: file,
-      });
-      if (!putRes.ok) {
-        throw new Error('Upload to storage failed.');
-      }
-
-      const updated = await api.confirmPresentationUpload(teamId, {
-        storagePath,
-        fileName: file.name,
-        mimeType,
-        sizeBytes: file.size,
-      });
+      const updated = await api.uploadPresentation(teamId, file);
       setTeamSnapshot((prev) => ({ ...(prev || {}), ...updated }));
     } catch (err) {
       setUploadError(err?.message || 'Could not upload presentation.');
@@ -238,19 +259,173 @@ export default function ChallengesPage() {
     }
   }
 
-  async function handleDownload() {
+  async function handleDownloadPpt() {
     if (!teamId || downloading) return;
     setDownloading(true);
     try {
       const data = await api.getPresentationDownloadUrl(teamId);
-      if (data?.downloadUrl) {
-        window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
-      }
+      if (data?.downloadUrl) window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setUploadError(err?.message || 'Could not download presentation.');
     } finally {
       setDownloading(false);
     }
+  }
+
+  function toggleCategory(next) {
+    setCategory((cur) => {
+      if (cur === next) {
+        setActiveThemeId(null);
+        return null;
+      }
+      setActiveThemeId(null);
+      return next;
+    });
+  }
+
+  function toggleTheme(themeId) {
+    setActiveThemeId((cur) => (cur === themeId ? null : themeId));
+  }
+
+  const browsingLocked = isTeamMember && hasActiveSelection;
+
+  function renderThemeAccordion(themes, tone) {
+    const emptyLabel =
+      tone === 'hw' ? 'hardware' : tone === 'sw' ? 'software' : 'misc — student innovation';
+    if (themes.length === 0) {
+      return (
+        <div className="ch-empty ch-empty--nested">
+          No {emptyLabel} themes live yet.
+        </div>
+      );
+    }
+
+    const isMisc = tone === 'misc';
+
+    return themes.map((theme) => {
+      const open = activeThemeId === theme.id;
+      const statements = theme.problemStatements || [];
+      const briefPs = isMisc ? statements[0] || null : null;
+      const teamCount = isMisc
+        ? Number(briefPs?.selectedByTeamsCount) || 0
+        : null;
+
+      return (
+        <article
+          key={theme.id}
+          className={`ch-card ch-card--theme ch-card--${tone}${open ? ' is-expanded' : ''}`}
+        >
+          <button
+            type="button"
+            className="ch-card-head"
+            aria-expanded={open}
+            onClick={() => toggleTheme(theme.id)}
+          >
+            <div className="ch-card-titles">
+              <h2>{theme.name}</h2>
+              <p className="ch-card-meta">
+                {isMisc
+                  ? `${teamCount} team${teamCount === 1 ? '' : 's'} chose this`
+                  : `${statements.length} problem statement${statements.length === 1 ? '' : 's'}`}
+              </p>
+            </div>
+            <span className={`ch-card-chevron${open ? ' is-open' : ''}`} aria-hidden>
+              ▾
+            </span>
+          </button>
+
+          {open && (
+            <div className="ch-card-body">
+                  {isMisc ? (
+                <>
+                  {theme.description ? (
+                    <p className="ch-body-text ch-theme-desc">{theme.description}</p>
+                  ) : (
+                    <p className="ch-body-text">No brief text yet.</p>
+                  )}
+                  <div className="ch-misc-actions">
+                    <button
+                      type="button"
+                      className="ch-download-btn"
+                      onClick={() =>
+                        downloadPsPdf({
+                          id: briefPs?.id,
+                          title: briefPs?.title || theme.name,
+                          description: briefPs?.description || theme.description || '',
+                          themeName: theme.name,
+                          themeCategory: theme.category,
+                        })
+                      }
+                    >
+                      Download as PDF
+                    </button>
+                    {isLeader && !hasActiveSelection && briefPs && (
+                      <button
+                        type="button"
+                        className="ch-select-btn"
+                        onClick={() => {
+                          setSelectError('');
+                          setConfirmPs({
+                            ...briefPs,
+                            title: briefPs.title || theme.name,
+                            description: briefPs.description || theme.description || '',
+                            themeName: theme.name,
+                            themeCategory: theme.category,
+                          });
+                        }}
+                      >
+                        Choose this brief
+                      </button>
+                    )}
+                  </div>
+                  {!briefPs && (
+                    <p className="ch-body-text">This brief is not selectable yet. Check back after publish.</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  {theme.description ? (
+                    <p className="ch-body-text ch-theme-desc">{theme.description}</p>
+                  ) : null}
+                  {statements.length === 0 ? (
+                    <p className="ch-body-text">No problem statements in this theme yet.</p>
+                  ) : (
+                    <div className="ch-ps-list">
+                      {statements.map((ps, i) => {
+                        const count = Number(ps.selectedByTeamsCount) || 0;
+                        return (
+                          <button
+                            type="button"
+                            key={ps.id}
+                            className="ch-ps-row"
+                            onClick={() =>
+                              setViewerPs({
+                                ...ps,
+                                themeName: theme.name,
+                                themeCategory: theme.category,
+                              })
+                            }
+                          >
+                            <span className="ch-ps-row__num">{String(i + 1).padStart(2, '0')}</span>
+                            <span className="ch-ps-row__main">
+                              <strong>{ps.title}</strong>
+                              <small className="ch-ps-row__count">
+                                {count} team{count === 1 ? '' : 's'} chose this
+                              </small>
+                            </span>
+                            <span className="ch-ps-row__cta">Open</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </article>
+      );
+    });
   }
 
   return (
@@ -270,120 +445,160 @@ export default function ChallengesPage() {
       </header>
 
       <main className="ch-list">
-        {isTeamMember && !hasActiveSelection && !selectionStale && !isLeader && (
-          <div className="ch-hint ch-hint--member">
-            Your team lead will choose one problem statement. You can browse all briefs until then.
-          </div>
-        )}
-        {isLeader && !hasActiveSelection && !selectionStale && (
-          <div className="ch-hint ch-hint--leader">
-            Select one problem statement for your squad. Confirm your choice when ready.
-          </div>
-        )}
-        {isLeader && selectionStale && (
-          <div className="ch-hint ch-hint--leader">
-            Your previous problem statement was removed or reset. Select a new brief for your squad.
-          </div>
-        )}
-        {isTeamMember && !isLeader && selectionStale && (
-          <div className="ch-hint ch-hint--member">
-            Your team&apos;s problem statement was removed. Your lead must select a new brief.
-          </div>
-        )}
-        {isTeamMember && hasActiveSelection && (
-          <div className="ch-hint ch-hint--locked">
-            // Squad brief locked — showing your team&apos;s selected problem statement.
-          </div>
-        )}
-
         {loading && <div className="ch-empty">Loading challenges…</div>}
         {!loading && error && <div className="ch-empty ch-empty--error">{error}</div>}
-        {!loading && !error && visibleItems.length === 0 && (
-          <div className="ch-empty">
-            {items.length === 0
-              ? 'No problem statements posted yet. Check back after admin publishes briefs.'
-              : 'No problem statements available right now.'}
-          </div>
+
+        {!loading && !error && browsingLocked && selectedInList && (
+          <>
+            <div className="ch-hint ch-hint--locked">
+              // Squad brief locked — your team&apos;s selected problem statement.
+            </div>
+            <button
+              type="button"
+              className="ch-ps-row is-locked"
+              onClick={() => setViewerPs(selectedInList)}
+            >
+              <span className="ch-ps-row__meta">
+                {selectedInList.themeCategory} · {selectedInList.themeName}
+              </span>
+              <span className="ch-ps-row__locked-main">
+                <strong>{selectedInList.title}</strong>
+                <span className="ch-ps-row__cta">Open brief</span>
+              </span>
+            </button>
+          </>
         )}
 
-        {!loading &&
-          !error &&
-          visibleItems.map((ps) => {
-            const isOpen = expandedId === ps.id || (hasActiveSelection && ps.id === selectedPsId);
-            const num = displayNumber(ps);
-            const lockedOpen = isTeamMember && hasActiveSelection;
-            return (
+        {!loading && !error && !browsingLocked && (
+          <>
+            {isLeader && selectionStale && (
+              <div className="ch-hint ch-hint--leader">
+                Your previous problem statement was removed or reset. Select a new brief.
+              </div>
+            )}
+            {isTeamMember && !isLeader && selectionStale && (
+              <div className="ch-hint ch-hint--member">
+                Your team&apos;s problem statement was removed. Your lead must select a new brief.
+              </div>
+            )}
+
+            <div className="ch-accordion" aria-label="Challenge categories">
               <article
-                key={ps.id}
-                className={`ch-card${isOpen ? ' is-expanded' : ''}${lockedOpen ? ' is-locked' : ''}`}
+                className={`ch-card ch-card--cat ch-card--hw${
+                  category === 'HARDWARE' ? ' is-expanded' : ''
+                }`}
               >
                 <button
                   type="button"
-                  className="ch-card-head"
-                  onClick={() => toggleExpand(ps.id)}
-                  aria-expanded={isOpen}
-                  disabled={lockedOpen}
+                  className="ch-card-head ch-card-head--cat"
+                  aria-expanded={category === 'HARDWARE'}
+                  onClick={() => toggleCategory('HARDWARE')}
                 >
-                  <span className="ch-card-index">{num}</span>
                   <div className="ch-card-titles">
-                    <h2>{ps.title}</h2>
+                    <h2>Hardware</h2>
                     <p className="ch-card-meta">
-                      {formatDate(ps.createdAt)
-                        ? `Posted ${formatDate(ps.createdAt)}`
-                        : 'Problem statement'}
-                      {lockedOpen
-                        ? ' · Squad brief'
-                        : isOpen
-                          ? ' · Tap to collapse'
-                          : ' · Tap to read brief'}
+                      {hardwareThemes.length} theme{hardwareThemes.length === 1 ? '' : 's'}
                     </p>
                   </div>
-                  {!lockedOpen && (
-                    <span className={`ch-card-chevron${isOpen ? ' is-open' : ''}`} aria-hidden>
-                      ▾
-                    </span>
-                  )}
+                  <span
+                    className={`ch-card-chevron${category === 'HARDWARE' ? ' is-open' : ''}`}
+                    aria-hidden
+                  >
+                    ▾
+                  </span>
                 </button>
-
-                {isOpen && (
-                  <div className="ch-card-body">
-                    <span className="ch-body-label">// Brief</span>
-                    <p className="ch-body-text">{ps.description}</p>
-                    {isLeader && !hasActiveSelection && (
-                      <button
-                        type="button"
-                        className="ch-select-btn"
-                        onClick={() => {
-                          setSelectError('');
-                          setConfirmPs(ps);
-                        }}
-                      >
-                        Select this brief
-                      </button>
-                    )}
+                {category === 'HARDWARE' && (
+                  <div className="ch-card-body ch-card-body--nested">
+                    {renderThemeAccordion(hardwareThemes, 'hw')}
                   </div>
                 )}
               </article>
-            );
-          })}
+
+              <article
+                className={`ch-card ch-card--cat ch-card--sw${
+                  category === 'SOFTWARE' ? ' is-expanded' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  className="ch-card-head ch-card-head--cat"
+                  aria-expanded={category === 'SOFTWARE'}
+                  onClick={() => toggleCategory('SOFTWARE')}
+                >
+                  <div className="ch-card-titles">
+                    <h2>Software</h2>
+                    <p className="ch-card-meta">
+                      {softwareThemes.length} theme{softwareThemes.length === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                  <span
+                    className={`ch-card-chevron${category === 'SOFTWARE' ? ' is-open' : ''}`}
+                    aria-hidden
+                  >
+                    ▾
+                  </span>
+                </button>
+                {category === 'SOFTWARE' && (
+                  <div className="ch-card-body ch-card-body--nested">
+                    {renderThemeAccordion(softwareThemes, 'sw')}
+                  </div>
+                )}
+              </article>
+
+              <article
+                className={`ch-card ch-card--cat ch-card--misc${
+                  category === 'MISC' ? ' is-expanded' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  className="ch-card-head ch-card-head--cat"
+                  aria-expanded={category === 'MISC'}
+                  onClick={() => toggleCategory('MISC')}
+                >
+                  <div className="ch-card-titles">
+                    <h2>Misc — Student Innovation</h2>
+                    <p className="ch-card-meta">
+                      {miscThemes.length} theme{miscThemes.length === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                  <span
+                    className={`ch-card-chevron${category === 'MISC' ? ' is-open' : ''}`}
+                    aria-hidden
+                  >
+                    ▾
+                  </span>
+                </button>
+                {category === 'MISC' && (
+                  <div className="ch-card-body ch-card-body--nested">
+                    {renderThemeAccordion(miscThemes, 'misc')}
+                  </div>
+                )}
+              </article>
+            </div>
+
+            {!loading && (catalog.themes || []).length === 0 && (
+              <div className="ch-empty">
+                No themes published yet. Check back after admin publishes challenges.
+              </div>
+            )}
+          </>
+        )}
 
         {isLeader && hasActiveSelection && (
           <section className="ch-upload" aria-label="Presentation upload">
             <div className="ch-upload-head">
               <span className="ch-upload-eyebrow">// Presentation</span>
               <h3>Upload squad PPT</h3>
-              <p>Upload your team presentation after locking a problem statement.</p>
+              <p>Upload your team presentation for the locked problem statement.</p>
             </div>
-
             {presentation && (
               <div className="ch-upload-file">
                 <span className="ch-upload-name">{presentation.fileName}</span>
                 <span className="ch-upload-size">{formatFileSize(presentation.sizeBytes)}</span>
               </div>
             )}
-
             {uploadError && <p className="ch-upload-error">{uploadError}</p>}
-
             <label className={`ch-upload-btn${uploading ? ' is-busy' : ''}`}>
               <input
                 type="file"
@@ -414,7 +629,7 @@ export default function ChallengesPage() {
             <button
               type="button"
               className="ch-download-btn"
-              onClick={handleDownload}
+              onClick={handleDownloadPpt}
               disabled={downloading}
             >
               {downloading ? 'Opening…' : 'Download PPT'}
@@ -423,39 +638,132 @@ export default function ChallengesPage() {
         )}
       </main>
 
+      {viewerPs && (
+        <div className="ch-doc-overlay" role="dialog" aria-modal="true">
+          <div className="ch-doc">
+            <header className="ch-doc-head">
+              <div>
+                <span className="ch-doc-eyebrow">
+                  {viewerPs.themeCategory || 'Brief'}
+                  {viewerPs.themeName ? ` · ${viewerPs.themeName}` : ''}
+                </span>
+                <h2>{viewerPs.title}</h2>
+                <p className="ch-doc-count">
+                  {Number(viewerPs.selectedByTeamsCount) || 0} team
+                  {(Number(viewerPs.selectedByTeamsCount) || 0) === 1 ? '' : 's'} have chosen this
+                </p>
+              </div>
+              <button
+                type="button"
+                className="ch-doc-close"
+                onClick={() => {
+                  setViewerPs(null);
+                  setSelectError('');
+                  setConfirmPs(null);
+                }}
+              >
+                Close
+              </button>
+            </header>
+
+            <div className="ch-doc-body">
+              <p className="ch-doc-text">{viewerPs.description}</p>
+            </div>
+
+            <footer className="ch-doc-foot">
+              {selectError && !confirmPs && <p className="ch-confirm-error">{selectError}</p>}
+              <div className="ch-doc-actions">
+                <button
+                  type="button"
+                  className="ch-confirm-btn ch-confirm-btn--ghost"
+                  onClick={() => downloadPsPdf(viewerPs)}
+                >
+                  Download as PDF
+                </button>
+
+                {isLeader && !hasActiveSelection && (
+                  <button
+                    type="button"
+                    className="ch-confirm-btn ch-confirm-btn--primary"
+                    disabled={selecting}
+                    onClick={() => {
+                      setSelectError('');
+                      setConfirmPs(viewerPs);
+                    }}
+                  >
+                    Choose this brief
+                  </button>
+                )}
+
+                {isLeader && hasActiveSelection && viewerPs.id === selectedPsId && (
+                  <label className={`ch-upload-btn ch-upload-btn--inline${uploading ? ' is-busy' : ''}`}>
+                    <input
+                      type="file"
+                      accept={PPT_ACCEPT}
+                      disabled={uploading}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) handleUpload(file);
+                      }}
+                    />
+                    {uploading ? 'Uploading…' : presentation ? 'Replace PPT' : 'Upload PPT'}
+                  </label>
+                )}
+
+                {isTeamMember &&
+                  !isLeader &&
+                  hasActiveSelection &&
+                  viewerPs.id === selectedPsId &&
+                  presentation && (
+                    <button
+                      type="button"
+                      className="ch-confirm-btn ch-confirm-btn--ghost"
+                      onClick={handleDownloadPpt}
+                      disabled={downloading}
+                    >
+                      {downloading ? 'Opening…' : 'Download PPT'}
+                    </button>
+                  )}
+              </div>
+              {uploadError && <p className="ch-upload-error">{uploadError}</p>}
+            </footer>
+          </div>
+        </div>
+      )}
+
       {confirmPs && (
         <div className="ch-overlay" role="dialog" aria-modal="true" aria-labelledby="ch-confirm-title">
           <div className="ch-confirm-panel">
             <span className="ch-confirm-eyebrow">// Confirm selection</span>
             <h2 id="ch-confirm-title">Lock this problem statement?</h2>
             <p className="ch-confirm-copy">
-              Your squad will only see the PS <strong>{confirmPs.title}</strong> after you
-              confirm.
+              Your squad will only see the PS <strong>{confirmPs.title}</strong> after you confirm.
             </p>
             <p className="ch-confirm-note">
-              Note: Once selected, you cannot change your problem statement. This choice is
-              final for your squad.
+              Note: Once selected, you cannot change your problem statement. This choice is final
+              for your squad.
             </p>
             {selectError && <p className="ch-confirm-error">{selectError}</p>}
             <div className="ch-confirm-actions">
               <button
                 type="button"
                 className="ch-confirm-btn ch-confirm-btn--ghost"
+                disabled={selecting}
                 onClick={() => {
                   setConfirmPs(null);
                   setSelectError('');
                 }}
-                disabled={selecting}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 className="ch-confirm-btn ch-confirm-btn--primary"
-                onClick={confirmSelection}
                 disabled={selecting}
+                onClick={() => confirmSelection(confirmPs)}
               >
-                {selecting ? 'Confirming…' : 'Confirm selection'}
+                {selecting ? 'Locking…' : 'Confirm & lock'}
               </button>
             </div>
           </div>

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Routes, Route, useNavigate } from 'react-route
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
@@ -131,6 +132,25 @@ function SignInRoute() {
   return (
     <SignIn
       onSwitchToSignUp={() => navigate('/signup')}
+      onResetPassword={async (email) => {
+        try {
+          await sendPasswordResetEmail(auth, email);
+        } catch (error) {
+          const code = error?.code;
+          if (code === 'auth/invalid-email') {
+            throw new Error('ENTER A VALID COLLEGE MAIL ID.');
+          }
+          if (code === 'auth/too-many-requests') {
+            throw new Error('TOO MANY ATTEMPTS. WAIT A MOMENT AND TRY AGAIN.');
+          }
+          // Enumeration protection / missing user: still show success in UI by resolving.
+          // Only surface hard failures; user-not-found is treated as soft-success below.
+          if (code === 'auth/user-not-found') {
+            return;
+          }
+          throw new Error(error?.message || 'COULD NOT SEND RESET EMAIL.');
+        }
+      }}
       onSubmit={async (data) => {
         if (busy) return;
         setBusy(true);
@@ -150,11 +170,17 @@ function SignInRoute() {
           }
         } catch (error) {
           const code = error?.code;
-          if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
+          if (code === 'auth/user-not-found') {
             throw new Error('NO ACCOUNT YET. USE CREATE PROFILE TO SIGN UP FIRST.');
           }
-          if (code === 'auth/wrong-password' || code === 'auth/invalid-email') {
-            throw new Error('INVALID CREDENTIALS.');
+          if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+            throw new Error('INVALID EMAIL OR PASSWORD. TRY AGAIN OR RESET YOUR PASSWORD.');
+          }
+          if (code === 'auth/invalid-email') {
+            throw new Error('ENTER A VALID COLLEGE MAIL ID.');
+          }
+          if (code === 'auth/too-many-requests') {
+            throw new Error('TOO MANY ATTEMPTS. WAIT A MOMENT AND TRY AGAIN.');
           }
           throw new Error(error?.message || 'SIGN IN FAILED.');
         } finally {

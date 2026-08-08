@@ -348,6 +348,41 @@ body:has(.va-shell) {
   margin: -6px 0 0;
 }
 
+.va-ok {
+  color: var(--va-cyan);
+  font-size: 13px;
+  letter-spacing: 1px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.va-ok strong {
+  color: var(--va-white);
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.va-hint {
+  color: var(--va-gray);
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.va-reset-done {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.va-btn:disabled,
+.va-link:disabled,
+.va-eye:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .va-btn {
   position: relative;
   margin-top: 6px;

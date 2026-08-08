@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api.js";
+import { downloadRosterWorkbook } from "../lib/exportRoster.js";
 
 const NAV = [
   { id: "teams", label: "Teams", hint: "Review & decide" },
@@ -176,6 +177,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [problemForm, setProblemForm] = useState({ title: "", description: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -378,6 +380,36 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       setError(err.message || "Action failed.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function exportRosterExcel() {
+    setExporting(true);
+    setError("");
+    setNotice("");
+    try {
+      // Fresh unfiltered pulls so role/search filters do not shrink the sheet.
+      const [teamData, userData, psData, themeData] = await Promise.all([
+        api.getAdminTeams(),
+        api.getUsers({ role: "ALL" }),
+        api.getProblemStatements(),
+        api.getThemes()
+      ]);
+      const filename = downloadRosterWorkbook({
+        teams: teamData,
+        users: userData,
+        problems: Array.isArray(psData) ? psData : [],
+        themes: Array.isArray(themeData) ? themeData : []
+      });
+      const winners = (teamData || []).filter((t) => t.isWinner).length;
+      const lone = (userData || []).filter((u) => u.role !== "ADMIN" && !u.teamId).length;
+      setNotice(
+        `Exported ${filename} — ${(teamData || []).length} teams, ${lone} lone wolves, ${winners} winning team(s).`
+      );
+    } catch (err) {
+      setError(err.message || "Failed to export Excel.");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -824,9 +856,20 @@ export default function AdminPanel({ adminUser, onSignOut }) {
             <p className="ap-eyebrow">// {NAV.find((n) => n.id === section)?.hint}</p>
             <h2>{NAV.find((n) => n.id === section)?.label}</h2>
           </div>
-          <button type="button" className="ap-btn ap-btn--ghost" onClick={loadCore} disabled={loading || saving}>
-            Refresh
-          </button>
+          <div className="ap-topbar-actions">
+            <button
+              type="button"
+              className="ap-btn ap-btn--ghost"
+              onClick={exportRosterExcel}
+              disabled={loading || saving || exporting}
+              title="Download Excel with Teams, Lone Wolves, and Winning Teams"
+            >
+              {exporting ? "Exporting…" : "Export Excel"}
+            </button>
+            <button type="button" className="ap-btn ap-btn--ghost" onClick={loadCore} disabled={loading || saving || exporting}>
+              Refresh
+            </button>
+          </div>
         </header>
 
         {error && <div className="ap-alert ap-alert--error">{error}</div>}
@@ -857,14 +900,17 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                 <Empty>No teams in this filter.</Empty>
               ) : (
                 <div className="ap-team-list">
-                  {teams.map((team) => (
+                  {teams.map((team, index) => (
                     <button
                       key={team.id}
                       type="button"
                       className={`ap-team-row${selectedTeamId === team.id ? " is-selected" : ""}`}
                       onClick={() => setSelectedTeamId(team.id)}
                     >
-                      <div>
+                      <span className="ap-team-row-sr" aria-hidden="true">
+                        {index + 1}
+                      </span>
+                      <div className="ap-team-row-main">
                         <strong>{team.name}</strong>
                         <small>{team.teamCode}</small>
                       </div>
@@ -1110,6 +1156,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                 <table className="ap-table">
                   <thead>
                     <tr>
+                      <th className="ap-table-sr">Sr. No.</th>
                       <th>Name</th>
                       <th>Email</th>
                       <th>Role</th>
@@ -1121,8 +1168,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedUsers.map((user) => (
+                    {sortedUsers.map((user, index) => (
                       <tr key={user.email}>
+                        <td className="ap-table-sr">{index + 1}</td>
                         <td>
                           <strong>{user.name}</strong>
                         </td>

@@ -52,17 +52,18 @@ function liveProblems(problems) {
 
 function problemStatementMeta(team, problems) {
   if (!team?.problemStatementId) return null;
+  const live = liveProblems(problems);
+  const ps =
+    live.find((p) => p.id === team.problemStatementId) ||
+    problems.find((p) => p.id === team.problemStatementId);
+  const code = ps?.code || null;
   const storedNum =
     typeof team.problemStatementNumber === "number" && team.problemStatementNumber > 0
       ? String(team.problemStatementNumber).padStart(2, "0")
       : null;
-  const live = liveProblems(problems);
   const idx = live.findIndex((p) => p.id === team.problemStatementId);
-  const ps =
-    live.find((p) => p.id === team.problemStatementId) ||
-    problems.find((p) => p.id === team.problemStatementId);
   const num = storedNum || (idx >= 0 ? String(idx + 1).padStart(2, "0") : "—");
-  return { num, title: ps?.title || "Removed brief", ps };
+  return { num, code, title: ps?.title || "Removed brief", ps };
 }
 
 function TeamSubmissionPanel({ team, problems, saving, onDownloadPpt, showChange, onChangePs }) {
@@ -80,7 +81,7 @@ function TeamSubmissionPanel({ team, problems, saving, onDownloadPpt, showChange
           {psMeta ? (
             <div className="ap-ps-row">
               <p className="ap-submission-value">
-                <span className="ap-ps-num">#{psMeta.num}</span>
+                <span className="ap-ps-num">{psMeta.code || `#${psMeta.num}`}</span>
                 <span>{psMeta.title}</span>
               </p>
               {showChange && onChangePs && (
@@ -733,7 +734,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       parent && parent.status !== "LIVE"
         ? `\n\nNote: its theme "${parent.name}" is still draft, so this brief stays hidden on Challenges until the theme is published.`
         : "";
-    if (!window.confirm(`Publish problem statement "${ps.title}"?${warn}`)) return;
+    if (!window.confirm(`Publish problem statement "${ps.code ? `${ps.code} — ` : ""}${ps.title}"?${warn}`)) return;
     await flash(async () => {
       const updated = await api.publishProblemStatement(ps.id);
       setProblems((cur) => cur.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
@@ -778,7 +779,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   }
 
   async function removeProblem(ps) {
-    if (!window.confirm(`Delete problem statement "${ps.title}"?`)) return;
+    if (!window.confirm(`Delete problem statement "${ps.code ? `${ps.code} — ` : ""}${ps.title}"?`)) return;
     await flash(async () => {
       await api.deleteProblemStatement(ps.id);
       setProblems((cur) => cur.filter((p) => p.id !== ps.id));
@@ -1316,7 +1317,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         </small>
                         <div className="ap-score-card-submission">
                           {psMeta ? (
-                            <span>PS #{psMeta.num} · {psMeta.title}</span>
+                            <span>
+                              {psMeta.code || `PS #${psMeta.num}`} · {psMeta.title}
+                            </span>
                           ) : (
                             <span className="ap-muted">No problem statement selected</span>
                           )}
@@ -1629,6 +1632,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                           <article key={ps.id} className="ap-feed-card">
                             <div className="ap-feed-meta">
                               <div className="ap-feed-title-row">
+                                {ps.code && <span className="ap-ps-code">{ps.code}</span>}
                                 <strong>Linked brief (auto)</strong>
                                 <StatusBadge state={ps.status === "DRAFT" ? "DRAFT" : "LIVE"} />
                               </div>
@@ -1650,6 +1654,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         <article key={ps.id} className="ap-feed-card">
                           <div className="ap-feed-meta">
                             <div className="ap-feed-title-row">
+                              {ps.code && <span className="ap-ps-code">{ps.code}</span>}
                               <strong>{ps.title}</strong>
                               <StatusBadge state={ps.status === "DRAFT" ? "DRAFT" : "LIVE"} />
                             </div>
@@ -1766,7 +1771,8 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                 <div>
                   <h3>Add problem statement</h3>
                   <p className="ap-muted">
-                    Theme: {selectedTheme.name} ({selectedTheme.category})
+                    Theme: {selectedTheme.name} ({selectedTheme.category}) · ID auto-assigned
+                    (PS-{selectedTheme.category === "SOFTWARE" ? "SW" : selectedTheme.category === "MISC" ? "MISC" : "HW"}-###)
                   </p>
                 </div>
                 <button

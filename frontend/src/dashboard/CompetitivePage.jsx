@@ -18,6 +18,7 @@ import {
 } from './teamStore';
 import { approvalStateFromTeamState } from '../lib/teamStatus';
 import { cacheProfile, readCachedProfile } from '../lib/authSession';
+import { REGISTRATION_CLOSED } from '../maintenance/enabled';
 
 const SQUAD_SIZE = 6;
 /** Fill center-out: two mid giants first, then neighbors, then outer wings */
@@ -324,7 +325,10 @@ export default function CompetitivePage({
   const filledCount = slots.filter((s) => s.status === 'filled').length;
   const squadFull = filledCount === SQUAD_SIZE;
   const canAskApproval =
-    isLeader && squadFull && (approvalState === 'idle' || approvalState === 'rejected');
+    !REGISTRATION_CLOSED &&
+    isLeader &&
+    squadFull &&
+    (approvalState === 'idle' || approvalState === 'rejected');
 
   const pendingRequests = teamSnapshot?.pending || [];
   const titleName = myTeam?.teamName || createdName || 'Competitive';
@@ -979,7 +983,7 @@ export default function CompetitivePage({
             </div>
           </div>
 
-          {squadFull && (
+          {squadFull && (canAskApproval || approvalState === 'waiting' || approvalState === 'approved') && (
             <div className="cq-actionbar-right">
               {approvalState === 'rejected' && rejectionFeedback ? (
                 <div className="cq-reject-feedback" title={rejectionFeedback}>

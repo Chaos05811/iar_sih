@@ -46,7 +46,14 @@ export const announcementSchema = z.object({
 export const problemStatementSchema = z.object({
   themeId: z.string().min(1).max(128),
   title: z.string().min(3).max(160),
-  description: z.string().min(10).max(8000)
+  description: z.string().min(10).max(8000),
+  /** Optional override; otherwise server assigns PS-HW-001 / PS-SW-001 / PS-MISC-001 */
+  code: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^PS-(HW|SW|MISC)-\d{3,}$/i, "Use a code like PS-HW-001")
+    .optional()
 });
 
 export const themeSchema = z

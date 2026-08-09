@@ -25,7 +25,7 @@ function isAllowedEmail(email) {
  * Player login + forgot-password panel (same AuthLayout shell).
  * Forgot flow calls `onResetPassword(email)` then shows a confirmation screen.
  */
-export default function SignIn({ onSubmit, onResetPassword, onSwitchToSignUp }) {
+export default function SignIn({ onSubmit, onResetPassword, onSwitchToSignUp, registrationClosed = false }) {
   const [mode, setMode] = useState('signin'); // signin | forgot | sent
   const [form, setForm] = useState({ identifier: '', password: '', remember: false });
   const [resetEmail, setResetEmail] = useState('');
@@ -180,12 +180,14 @@ export default function SignIn({ onSubmit, onResetPassword, onSwitchToSignUp }) 
       title="PLAYER LOGIN"
       subtitle="Enter your credentials to rejoin the sprint."
       footer={
-        <>
-          NEW TO THE SPRINT?{' '}
-          <button type="button" className="va-link" onClick={onSwitchToSignUp}>
-            CREATE PROFILE
-          </button>
-        </>
+        registrationClosed ? null : (
+          <>
+            NEW TO THE SPRINT?{' '}
+            <button type="button" className="va-link" onClick={onSwitchToSignUp}>
+              CREATE PROFILE
+            </button>
+          </>
+        )
       }
     >
       <form className="va-form" onSubmit={handleSubmit} noValidate>

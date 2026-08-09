@@ -58,6 +58,11 @@ import {
   clearTeamChallengeSubmission,
   clearTeamsWithProblemStatement
 } from "../../utils/teamChallenge.js";
+import {
+  allocateProblemStatementCode,
+  assertPsCodeAvailable,
+  ensureProblemStatementCodes
+} from "../../utils/problemStatementCodes.js";
 import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, ThemeDoc, UserDoc } from "../../types/models.js";
 import {
   adminProblemStatementIdParamsSchema,
@@ -785,9 +790,14 @@ adminRouter.get("/admin/problem-statements", async (_req, res, next) => {
 
     const epoch = beginAdminProblemStatementsFill();
     const snapshot = await problemStatementsCollection.orderBy("createdAt", "desc").get();
-    const items = snapshot.docs.map((doc) =>
-      publicProblemStatement({ id: doc.id, ...(doc.data() as Omit<ProblemStatementDoc, "id">) })
+    const { items: ensured, wrote } = await ensureProblemStatementCodes(
+      snapshot.docs.map((doc) => ({
+        id: doc.id,
+        data: doc.data() as Omit<ProblemStatementDoc, "id">
+      }))
     );
+    if (wrote) invalidateProblemStatements();
+    const items = ensured.map((ps) => publicProblemStatement(ps));
     setCachedAdminProblemStatementsIfCurrent(epoch, items);
     sendData(res, items);
   } catch (error) {
@@ -840,8 +850,10 @@ adminRouter.post(
       // Misc themes are the brief itself — auto-create the selectable problem statement.
       if (category === "MISC") {
         const psRef = problemStatementsCollection.doc();
+        const code = await allocateProblemStatementCode("MISC");
         await psRef.create({
           id: psRef.id,
+          code,
           themeId: ref.id,
           title: name,
           description,
@@ -929,8 +941,13 @@ adminRouter.post(
 
       const ref = problemStatementsCollection.doc();
       const now = FieldValue.serverTimestamp();
+      const category = (themeData.category || "HARDWARE") as ThemeDoc["category"];
+      const code = req.body.code
+        ? await assertPsCodeAvailable(String(req.body.code))
+        : await allocateProblemStatementCode(category);
       const doc: Omit<ProblemStatementDoc, "createdAt"> & { createdAt: FirebaseFirestore.FieldValue } = {
         id: ref.id,
+        code,
         themeId,
         title: req.body.title,
         description: req.body.description,
@@ -947,6 +964,7 @@ adminRouter.post(
         res,
         publicProblemStatement({
           id: ref.id,
+          code,
           themeId,
           title: req.body.title,
           description: req.body.description,

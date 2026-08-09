@@ -47,7 +47,9 @@ function escapeHtml(value) {
 function downloadPsPdf(ps) {
   const title = String(ps?.title || 'Problem Statement');
   const body = String(ps?.description || '');
-  const meta = [ps?.themeCategory, ps?.themeName].filter(Boolean).join(' · ') || 'Challenge brief';
+  const code = ps?.code ? String(ps.code) : '';
+  const metaParts = [code, ps?.themeCategory, ps?.themeName].filter(Boolean);
+  const meta = metaParts.join(' · ') || 'Challenge brief';
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title>
 <style>
@@ -117,6 +119,7 @@ export default function ChallengesPage() {
   const [myTeam, setMyTeam] = useState(() => loadMyTeam());
   const [teamSnapshot, setTeamSnapshot] = useState(null);
 
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [category, setCategory] = useState(null); // 'HARDWARE' | 'SOFTWARE' | 'MISC' | null
   const [activeThemeId, setActiveThemeId] = useState(null);
   const [viewerPs, setViewerPs] = useState(null);
@@ -338,6 +341,9 @@ export default function ChallengesPage() {
             <div className="ch-card-body">
                   {isMisc ? (
                 <>
+                  {briefPs?.code ? (
+                    <p className="ch-misc-code">{briefPs.code}</p>
+                  ) : null}
                   {theme.description ? (
                     <p className="ch-body-text ch-theme-desc">{theme.description}</p>
                   ) : (
@@ -350,6 +356,7 @@ export default function ChallengesPage() {
                       onClick={() =>
                         downloadPsPdf({
                           id: briefPs?.id,
+                          code: briefPs?.code,
                           title: briefPs?.title || theme.name,
                           description: briefPs?.description || theme.description || '',
                           themeName: theme.name,
@@ -406,7 +413,7 @@ export default function ChallengesPage() {
                               })
                             }
                           >
-                            <span className="ch-ps-row__num">{String(i + 1).padStart(2, '0')}</span>
+                            <span className="ch-ps-row__num">{ps.code || String(i + 1).padStart(2, '0')}</span>
                             <span className="ch-ps-row__main">
                               <strong>{ps.title}</strong>
                               <small className="ch-ps-row__count">
@@ -459,6 +466,7 @@ export default function ChallengesPage() {
               onClick={() => setViewerPs(selectedInList)}
             >
               <span className="ch-ps-row__meta">
+                {selectedInList.code ? `${selectedInList.code} · ` : ''}
                 {selectedInList.themeCategory} · {selectedInList.themeName}
               </span>
               <span className="ch-ps-row__locked-main">
@@ -644,6 +652,7 @@ export default function ChallengesPage() {
             <header className="ch-doc-head">
               <div>
                 <span className="ch-doc-eyebrow">
+                  {viewerPs.code ? `${viewerPs.code} · ` : ''}
                   {viewerPs.themeCategory || 'Brief'}
                   {viewerPs.themeName ? ` · ${viewerPs.themeName}` : ''}
                 </span>
@@ -732,13 +741,108 @@ export default function ChallengesPage() {
         </div>
       )}
 
+      <button
+        type="button"
+        className="ch-rules-fab"
+        onClick={() => setRulesOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={rulesOpen}
+      >
+        RULES
+      </button>
+
+      {rulesOpen && (
+        <div
+          className="ch-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ch-rules-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRulesOpen(false);
+          }}
+        >
+          <div className="ch-rules-panel">
+            <div className="ch-rules-panel__head">
+              <div>
+                <span className="ch-confirm-eyebrow">// Guidelines</span>
+                <h2 id="ch-rules-title">Rules for Internal Hackathon</h2>
+                <p className="ch-rules-subtitle">IAR SIH SPRINT 2026</p>
+              </div>
+              <button
+                type="button"
+                className="ch-rules-close"
+                aria-label="Close rules"
+                onClick={() => setRulesOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="ch-rules-body">
+              <h3 className="ch-rules-section">Important Guidelines</h3>
+              <ol className="ch-rules-list">
+                <li>
+                  <strong>Once a problem statement has been selected, it cannot be changed.</strong>{' '}
+                  The selected problem statement will be considered final, and no changes will be
+                  permitted afterward.
+                </li>
+                <li>
+                  <strong>
+                    The PPT template provided by us must be strictly followed for the submission.
+                  </strong>{' '}
+                  No additional designs, animations, or modifications will be entertained. Any
+                  violation of these guidelines will result in <strong>marks being deducted</strong>
+                  .
+                </li>
+                <li>
+                  <strong>
+                    On the day of evaluation, both the MVP of your solution and the PPT are
+                    mandatory.
+                  </strong>{' '}
+                  Teams can develop their solution/product after selecting the problem statement. On
+                  the day of evaluation, teams are required to present the{' '}
+                  <strong>MVP and the proposed solution</strong>.
+                </li>
+                <li>
+                  <strong>
+                    The presence of all 6 team members is mandatory on the day of evaluation.
+                  </strong>
+                </li>
+                <li>
+                  <strong>
+                    Winners of the IAR Udaan Hackfest 2026 (GFG) will receive an additional 3 points
+                    to their overall score
+                  </strong>
+                  , as promised by the authorities.
+                </li>
+              </ol>
+            </div>
+
+            <div className="ch-confirm-actions">
+              <button
+                type="button"
+                className="ch-confirm-btn ch-confirm-btn--primary"
+                onClick={() => setRulesOpen(false)}
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmPs && (
         <div className="ch-overlay" role="dialog" aria-modal="true" aria-labelledby="ch-confirm-title">
           <div className="ch-confirm-panel">
             <span className="ch-confirm-eyebrow">// Confirm selection</span>
             <h2 id="ch-confirm-title">Lock this problem statement?</h2>
             <p className="ch-confirm-copy">
-              Your squad will only see the PS <strong>{confirmPs.title}</strong> after you confirm.
+              Your squad will only see the PS{' '}
+              <strong>
+                {confirmPs.code ? `${confirmPs.code} — ` : ''}
+                {confirmPs.title}
+              </strong>{' '}
+              after you confirm.
             </p>
             <p className="ch-confirm-note">
               Note: Once selected, you cannot change your problem statement. This choice is final

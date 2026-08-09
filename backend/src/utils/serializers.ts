@@ -202,8 +202,10 @@ export function publicAnnouncement(announcement: AnnouncementDoc) {
 
 export function publicProblemStatement(ps: ProblemStatementDoc) {
   const status = ps.status === "DRAFT" ? "DRAFT" : "LIVE";
+  const code = typeof ps.code === "string" && ps.code.trim() ? ps.code.trim().toUpperCase() : null;
   return {
     id: ps.id,
+    code,
     title: ps.title,
     description: ps.description,
     postedByEmail: ps.postedByEmail,

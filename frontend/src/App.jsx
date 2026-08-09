@@ -23,8 +23,9 @@ import { seedMyTeamFromProfile } from './dashboard/teamStore';
 import { ensureLiveSocket } from './lib/liveTeam';
 import { forceEndSession, isSessionRevokedError } from './lib/sessionEnd';
 /* === MAINTENANCE CONNECTIONS (remove both after maintenance) === */
-import { MAINTENANCE_ENABLED } from './maintenance/enabled';
+import { MAINTENANCE_ENABLED, REGISTRATION_CLOSED } from './maintenance/enabled';
 import MaintenancePage from './maintenance/MaintenancePage';
+import RegistrationClosedPage from './maintenance/RegistrationClosedPage';
 /* === end maintenance imports === */
 
 async function upsertProfileFromSignup(data, email) {
@@ -131,6 +132,7 @@ function SignInRoute() {
 
   return (
     <SignIn
+      registrationClosed={REGISTRATION_CLOSED}
       onSwitchToSignUp={() => navigate('/signup')}
       onResetPassword={async (email) => {
         try {
@@ -300,7 +302,7 @@ export default function App() {
             path="/signup"
             element={
               <GuestOnly>
-                <SignUpRoute />
+                {REGISTRATION_CLOSED ? <RegistrationClosedPage /> : <SignUpRoute />}
               </GuestOnly>
             }
           />

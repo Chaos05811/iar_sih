@@ -100,6 +100,8 @@ export type ThemeDoc = {
 
 export type ProblemStatementDoc = {
   id: string;
+  /** Durable human-readable ID, e.g. PS-HW-001 — shown to students & admin */
+  code?: string;
   title: string;
   description: string;
   postedByEmail: string;

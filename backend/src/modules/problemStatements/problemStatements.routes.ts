@@ -3,6 +3,7 @@ import { authMiddleware, requireUser } from "../../middlewares/auth.middleware.j
 import { readRateLimit } from "../../middlewares/rateLimit.middleware.js";
 import {
   getCachedProblemStatements,
+  invalidateProblemStatements,
   setCachedProblemStatements
 } from "../../cache/listCache.js";
 import { sendData } from "../../utils/apiResponse.js";
@@ -17,6 +18,7 @@ import {
   isProblemStatementLive,
   isThemeLive
 } from "../../utils/serializers.js";
+import { ensureProblemStatementCodes } from "../../utils/problemStatementCodes.js";
 import type { ProblemStatementDoc, ThemeDoc } from "../../types/models.js";
 
 export const problemStatementsRouter = Router();
@@ -90,17 +92,19 @@ problemStatementsRouter.get(
         return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name);
       });
 
-      const livePs = psSnap.docs
-        .map((doc) => {
-          const ps: ProblemStatementDoc = {
-            id: doc.id,
-            ...(doc.data() as Omit<ProblemStatementDoc, "id">)
-          };
-          if (!isProblemStatementLive(ps)) return null;
-          if (!ps.themeId) return null;
-          return publicProblemStatement(ps);
-        })
-        .filter((p): p is NonNullable<typeof p> => Boolean(p));
+      const { items: ensuredPs, wrote } = await ensureProblemStatementCodes(
+        psSnap.docs.map((doc) => ({
+          id: doc.id,
+          data: doc.data() as Omit<ProblemStatementDoc, "id">
+        }))
+      );
+      if (wrote) {
+        invalidateProblemStatements();
+      }
+
+      const livePs = ensuredPs
+        .filter((ps) => isProblemStatementLive(ps) && Boolean(ps.themeId))
+        .map((ps) => publicProblemStatement(ps));
 
       const catalog: ChallengesCatalog = {
         themes: liveThemes.map((theme) => ({

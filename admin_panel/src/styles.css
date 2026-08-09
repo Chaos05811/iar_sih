@@ -663,6 +663,18 @@ button {
   color: var(--ap-cyan);
 }
 
+.ap-ps-code {
+  flex-shrink: 0;
+  font-family: var(--ap-font-hud);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ap-cyan);
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--ap-cyan) 40%, transparent);
+  background: color-mix(in srgb, var(--ap-cyan) 10%, transparent);
+}
+
 .ap-ps-row {
   display: flex;
   flex-wrap: wrap;

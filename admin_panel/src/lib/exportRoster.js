@@ -66,12 +66,9 @@ function challengeLabels(team, { psById, themeById }) {
   }
   const ps = psById.get(psId);
   const theme = ps?.themeId ? themeById.get(ps.themeId) : null;
-  const num =
-    typeof team.problemStatementNumber === "number" && team.problemStatementNumber > 0
-      ? String(team.problemStatementNumber).padStart(2, "0")
-      : null;
   const title = ps?.title || "Removed brief";
-  const problemStatement = num ? `#${num} ${title}` : title;
+  const code = ps?.code || null;
+  const problemStatement = code ? `${code} · ${title}` : title;
   return {
     theme: cell(theme?.name || ""),
     problemStatement

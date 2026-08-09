@@ -12,6 +12,7 @@ import { announcementsRouter } from "./modules/announcements/announcements.route
 import { openworldRouter } from "./modules/openworld/openworld.routes.js";
 import { problemStatementsRouter } from "./modules/problemStatements/problemStatements.routes.js";
 import { profileRouter } from "./modules/profile/profile.routes.js";
+import { statsRouter } from "./modules/stats/stats.routes.js";
 import { teamsRouter } from "./modules/teams/teams.routes.js";
 
 export const app = express();
@@ -44,6 +45,7 @@ app.use(teamsRouter);
 app.use(openworldRouter);
 app.use(announcementsRouter);
 app.use(problemStatementsRouter);
+app.use(statsRouter);
 app.use(adminRouter);
 
 app.use(notFoundMiddleware);

@@ -210,6 +210,13 @@ button {
   margin-bottom: 20px;
 }
 
+.ap-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .ap-topbar h2 {
   margin: 2px 0 0;
   font-family: var(--ap-font-display);
@@ -465,15 +472,31 @@ button {
 }
 
 .ap-team-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   padding: 12px 12px;
   background: transparent;
   border: 1px solid var(--ap-line-soft);
   text-align: left;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ap-team-row-sr {
+  font-family: var(--ap-font-hud);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--ap-mist-dim);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-team-row-main {
+  min-width: 0;
 }
 
 .ap-team-row:hover,
@@ -487,6 +510,9 @@ button {
   font-family: var(--ap-font-display);
   font-size: 1.05rem;
   letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ap-team-row small {
@@ -810,6 +836,14 @@ button {
 
 .ap-table tr:hover td {
   background: rgba(47, 224, 201, 0.03);
+}
+
+.ap-table-sr {
+  width: 3.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-mist-dim);
+  white-space: nowrap;
 }
 
 /* Feed / scores */

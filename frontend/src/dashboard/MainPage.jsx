@@ -1,11 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import PlayerCard from '../shared/PlayerCard';
+import { api } from '../lib/api';
 import { auth } from '../lib/firebase';
 import { clearCachedSession } from '../lib/authSession';
 import { disconnectLiveSocket } from '../lib/liveTeam';
 import './mainpage.css';
+
+/**
+ * Marketing bucket display.
+ * Students (step 10): 330–339 → 340+, 340–349 → 350+
+ * Teams (step 5): 30–34 → 35+, 35–39 → 40+
+ */
+function bucketPlus(count, step) {
+  const n = Number(count);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n === 0) return '0+';
+  return `${Math.floor(n / step) * step + step}+`;
+}
 
 function initialsOf(name) {
   return name
@@ -134,6 +147,30 @@ export default function MainPage({
 }) {
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [statsLabel, setStatsLabel] = useState({
+    students: '…',
+    teams: '…',
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getRegistrationStats()
+      .then((data) => {
+        if (cancelled) return;
+        setStatsLabel({
+          students: bucketPlus(data?.registeredStudents, 10),
+          teams: bucketPlus(data?.approvedTeams, 5),
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatsLabel({ students: '—', teams: '—' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const fields = [
     { icon: <UserIcon />, label: 'Name', value: registration.name },
@@ -168,61 +205,90 @@ export default function MainPage({
       <div className="mp-scan" />
 
       <main className="mp-body">
-        <div className="mp-profile-card">
-          {agentCard ? (
-            <PlayerCard
-              playerName={playerName}
-              color={agentColor}
-              colorRgb={agentColorRgb}
-              cardSrc={agentCard}
-            />
-          ) : (
-            <div className="mp-avatar-wrap">
-              <span className="mp-avatar">{initialsOf(playerName)}</span>
+        <section className="mp-reg-banner" aria-label="Registration status">
+          <div className="mp-reg-counts">
+            <div className="mp-reg-stat">
+              <span className="mp-reg-stat-label">Students</span>
+              <strong className="mp-reg-stat-value">{statsLabel.students}</strong>
             </div>
-          )}
-        </div>
-
-        <div className="mp-info-panel">
-          <div className="mp-field-grid">
-            {fields.map((f) => (
-              <label className="mp-field" key={f.label}>
-                <span className="mp-field-label">
-                  {f.icon}
-                  {f.label}
-                </span>
-                <input
-                  className="mp-input"
-                  type="text"
-                  value={f.value}
-                  readOnly
-                  tabIndex={-1}
-                />
-              </label>
-            ))}
+            <div className="mp-reg-stat-divider" aria-hidden />
+            <div className="mp-reg-stat">
+              <span className="mp-reg-stat-label">Teams approved</span>
+              <strong className="mp-reg-stat-value">{statsLabel.teams}</strong>
+            </div>
           </div>
-        </div>
 
-        <div className="mp-spacer" />
+          <aside className="mp-reg-note" role="note">
+            <span className="mp-reg-note-eyebrow">// Important — act today</span>
+            <p className="mp-reg-note-title">Registration closes tomorrow at 5 PM</p>
+            <p className="mp-reg-note-body">
+              Due to the high number of registrations, we have already exceeded our targeted number
+              of teams and students. Registration will close <strong>tomorrow at 5 PM</strong>.
+            </p>
+            <p className="mp-reg-note-body mp-reg-note-body--second">
+              Get your team <strong>approved today itself</strong>. Form your squad, add all six
+              members, and submit your team for approval without delay.
+            </p>
+          </aside>
+        </section>
 
-        <div className="mp-cta-group">
-          {inSquad ? (
-            <button type="button" className="mp-cta-btn mp-cta-view" onClick={onViewSquad}>
-              <UsersIcon />
-              View Squad
-            </button>
-          ) : (
-            <>
-              <button type="button" className="mp-cta-btn mp-cta-create" onClick={onCreateSquad}>
-                <ShieldPlusIcon />
-                Create Team
+        <div className="mp-body-row">
+          <div className="mp-profile-card">
+            {agentCard ? (
+              <PlayerCard
+                playerName={playerName}
+                color={agentColor}
+                colorRgb={agentColorRgb}
+                cardSrc={agentCard}
+              />
+            ) : (
+              <div className="mp-avatar-wrap">
+                <span className="mp-avatar">{initialsOf(playerName)}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="mp-info-panel">
+            <div className="mp-field-grid">
+              {fields.map((f) => (
+                <label className="mp-field" key={f.label}>
+                  <span className="mp-field-label">
+                    {f.icon}
+                    {f.label}
+                  </span>
+                  <input
+                    className="mp-input"
+                    type="text"
+                    value={f.value}
+                    readOnly
+                    tabIndex={-1}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="mp-spacer" />
+
+          <div className="mp-cta-group">
+            {inSquad ? (
+              <button type="button" className="mp-cta-btn mp-cta-view" onClick={onViewSquad}>
+                <UsersIcon />
+                View Squad
               </button>
-              <button type="button" className="mp-cta-btn mp-cta-join" onClick={onJoinSquad}>
-                <CompassIcon />
-                Join Team
-              </button>
-            </>
-          )}
+            ) : (
+              <>
+                <button type="button" className="mp-cta-btn mp-cta-create" onClick={onCreateSquad}>
+                  <ShieldPlusIcon />
+                  Create Team
+                </button>
+                <button type="button" className="mp-cta-btn mp-cta-join" onClick={onJoinSquad}>
+                  <CompassIcon />
+                  Join Team
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </main>
 

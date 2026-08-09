@@ -140,6 +140,9 @@ export const api = {
   getPresentationDownloadUrl(teamId) {
     return apiRequest(`/teams/${encodeURIComponent(teamId)}/presentation/download-url`);
   },
+  getRegistrationStats() {
+    return apiRequest('/stats/registration');
+  },
   kickTeamMember(teamId, memberEmail) {
     return apiRequest(
       `/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberEmail)}/kick`,

@@ -47,11 +47,159 @@
   position: relative;
   z-index: 1;
   flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px clamp(12px, 3.5vw, 36px) 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.mp-body-row {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 22px;
-  padding: 16px clamp(16px, 3.5vw, 36px);
-  overflow-y: auto;
+  gap: 18px;
+  min-height: 0;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+}
+
+/* ---------------- Registration banner ---------------- */
+.mp-reg-banner {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  isolation: isolate;
+}
+
+.mp-reg-counts {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  background: linear-gradient(160deg, var(--mp-panel), var(--mp-panel-2));
+  border: 1px solid var(--mp-line);
+  clip-path: polygon(0 8px, 8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  overflow: hidden;
+}
+
+.mp-reg-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.mp-reg-stat-divider {
+  width: 1px;
+  background: var(--mp-line-soft);
+  align-self: stretch;
+}
+
+.mp-reg-stat-label {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.5rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mp-mist-dim);
+}
+
+.mp-reg-stat-value {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--mp-cyan);
+}
+
+.mp-reg-note {
+  position: relative;
+  z-index: 1;
+  padding: 7px 10px 8px 12px;
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--mp-red) 18%, transparent), transparent 55%),
+    rgba(10, 16, 22, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mp-red) 55%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--mp-red) 20%, transparent) inset,
+    0 4px 16px rgba(0, 0, 0, 0.3);
+  animation: mp-note-pulse 2.4s ease-in-out infinite;
+}
+
+.mp-reg-note::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--mp-red);
+}
+
+.mp-reg-note-eyebrow {
+  display: block;
+  margin-bottom: 2px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ff8a98;
+}
+
+.mp-reg-note-title {
+  margin: 0 0 3px;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(0.88rem, 1.8vw, 1.05rem);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #ffe3e7;
+  line-height: 1.15;
+}
+
+.mp-reg-note-body {
+  margin: 0;
+  font-size: clamp(0.68rem, 1.4vw, 0.78rem);
+  line-height: 1.4;
+  color: #d7dde4;
+}
+
+.mp-reg-note-body--second {
+  margin-top: 4px;
+}
+
+.mp-reg-note-body strong {
+  color: #fff;
+  font-weight: 700;
+}
+
+@keyframes mp-note-pulse {
+  0%,
+  100% {
+    border-color: color-mix(in srgb, var(--mp-red) 55%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--mp-red) 20%, transparent) inset,
+      0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+  50% {
+    border-color: color-mix(in srgb, var(--mp-red) 85%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--mp-red) 30%, transparent) inset,
+      0 4px 16px rgba(0, 0, 0, 0.3),
+      0 0 14px color-mix(in srgb, var(--mp-red) 22%, transparent);
+  }
 }
 
 /* ---------------- Profile card ---------------- */
@@ -66,6 +214,15 @@
   background: transparent;
   border: none;
   clip-path: none;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Keep agent card from climbing over the registration banner */
+.mp-profile-card .player-card {
+  --pc-w: clamp(110px, 11vw, 148px);
+  max-height: min(46vh, 420px);
 }
 
 .mp-avatar-wrap {
@@ -242,20 +399,36 @@
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 1150px) {
-  .mp-body {
+  .mp-reg-banner {
+    grid-template-columns: 1fr 1.4fr;
+    gap: 6px;
+  }
+
+  .mp-body-row {
     flex-wrap: wrap;
     justify-content: center;
+    align-content: flex-start;
+    overflow: auto;
   }
+
   .mp-spacer {
     display: none;
   }
+
   .mp-info-panel {
     flex: 1 1 100%;
     order: 2;
   }
+
   .mp-profile-card {
     order: 1;
   }
+
+  .mp-profile-card .player-card {
+    --pc-w: clamp(100px, 28vw, 132px);
+    max-height: min(38vh, 320px);
+  }
+
   .mp-cta-group {
     order: 3;
     flex-direction: row;
@@ -263,17 +436,61 @@
     justify-content: center;
   }
 }
+
 @media (max-width: 640px) {
+  .mp-body {
+    padding: 8px 10px 72px;
+    gap: 8px;
+  }
+
+  .mp-reg-banner {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .mp-reg-counts {
+    clip-path: none;
+  }
+
+  .mp-reg-stat {
+    padding: 8px 10px;
+  }
+
+  .mp-reg-stat-value {
+    font-size: 1.25rem;
+  }
+
+  .mp-reg-note {
+    padding: 8px 10px 8px 12px;
+  }
+
+  .mp-reg-note-title {
+    font-size: 0.92rem;
+  }
+
+  .mp-reg-note-body {
+    font-size: 0.72rem;
+    line-height: 1.45;
+  }
+
   .mp-field-grid {
     grid-template-columns: 1fr;
   }
+
   .mp-profile-card {
-    flex: 1 1 100%;
+    flex: 0 0 auto;
   }
+
+  .mp-profile-card .player-card {
+    --pc-w: clamp(96px, 34vw, 124px);
+    max-height: min(34vh, 280px);
+  }
+
   .mp-cta-group {
     flex-direction: column;
     align-items: stretch;
   }
+
   .mp-title-block .eyebrow,
   .mp-server-status span:not(.dot) {
     display: none;
@@ -282,6 +499,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mp-scan {
+    animation: none;
+  }
+
+  .mp-reg-note {
     animation: none;
   }
 }

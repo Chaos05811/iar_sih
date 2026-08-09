@@ -1639,6 +1639,11 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                             </div>
                             <p>{ps.description}</p>
                             <small>
+                              <span className="ap-ps-select-count">
+                                {Number(ps.selectedByTeamsCount) || 0} team
+                                {(Number(ps.selectedByTeamsCount) || 0) === 1 ? "" : "s"} selected
+                              </span>
+                              {" · "}
                               Publishes with the theme · {formatDate(ps.createdAt)}
                               {ps.status === "LIVE" && ps.publishedAt
                                 ? ` · Live ${formatDate(ps.publishedAt)}`
@@ -1681,6 +1686,11 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                           </div>
                           <p>{ps.description}</p>
                           <small>
+                            <span className="ap-ps-select-count">
+                              {Number(ps.selectedByTeamsCount) || 0} team
+                              {(Number(ps.selectedByTeamsCount) || 0) === 1 ? "" : "s"} selected
+                            </span>
+                            {" · "}
                             {ps.postedByEmail} · {formatDate(ps.createdAt)}
                             {ps.status === "LIVE" && ps.publishedAt
                               ? ` · Live ${formatDate(ps.publishedAt)}`

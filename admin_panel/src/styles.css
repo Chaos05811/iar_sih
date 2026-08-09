@@ -675,6 +675,12 @@ button {
   background: color-mix(in srgb, var(--ap-cyan) 10%, transparent);
 }
 
+.ap-ps-select-count {
+  color: var(--ap-cyan);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
 .ap-ps-row {
   display: flex;
   flex-wrap: wrap;

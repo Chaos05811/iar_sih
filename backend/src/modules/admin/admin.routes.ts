@@ -782,9 +782,31 @@ adminRouter.post("/admin/announcements", validate({ body: announcementSchema }),
 
 adminRouter.get("/admin/problem-statements", async (_req, res, next) => {
   try {
+    const countsPromise = teamsCollection.select("problemStatementId").get().then((snap) => {
+      const counts = new Map<string, number>();
+      for (const doc of snap.docs) {
+        const id = doc.data()?.problemStatementId;
+        if (typeof id === "string" && id) {
+          counts.set(id, (counts.get(id) || 0) + 1);
+        }
+      }
+      return counts;
+    });
+
+    type AdminPs = ReturnType<typeof publicProblemStatement> & { selectedByTeamsCount: number };
+    const withCounts = (
+      items: ReturnType<typeof publicProblemStatement>[],
+      counts: Map<string, number>
+    ): AdminPs[] =>
+      items.map((ps) => ({
+        ...ps,
+        selectedByTeamsCount: counts.get(ps.id) || 0
+      }));
+
     const cached = getCachedAdminProblemStatements<ReturnType<typeof publicProblemStatement>[]>();
     if (cached) {
-      sendData(res, cached);
+      const counts = await countsPromise;
+      sendData(res, withCounts(cached, counts));
       return;
     }
 
@@ -797,9 +819,11 @@ adminRouter.get("/admin/problem-statements", async (_req, res, next) => {
       }))
     );
     if (wrote) invalidateProblemStatements();
+    // Cache without live selection counts (re-applied on every read).
     const items = ensured.map((ps) => publicProblemStatement(ps));
     setCachedAdminProblemStatementsIfCurrent(epoch, items);
-    sendData(res, items);
+    const counts = await countsPromise;
+    sendData(res, withCounts(items, counts));
   } catch (error) {
     next(error);
   }

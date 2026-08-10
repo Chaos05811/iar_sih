@@ -220,10 +220,11 @@ export default function MainPage({
 
           <aside className="mp-reg-note" role="note">
             <span className="mp-reg-note-eyebrow">// Important — act today</span>
-            <p className="mp-reg-note-title">Registration closes tomorrow at 5 PM</p>
+            <p className="mp-reg-note-title">Registration closes today at midnight (12:00 AM)</p>
             <p className="mp-reg-note-body">
-              Due to the high number of registrations, we have already exceeded our targeted number
-              of teams and students. Registration will close <strong>tomorrow at 5 PM</strong>.
+              On the request of many participants, registration has been{" "}
+              <strong>extended</strong>. It will now close{" "}
+              <strong>today at midnight (12:00 AM)</strong>.
             </p>
             <p className="mp-reg-note-body mp-reg-note-body--second">
               Get your team <strong>approved today itself</strong>. Form your squad, add all six

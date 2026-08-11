@@ -25,6 +25,20 @@ function formatUptime(sec) {
   return `${r}s`;
 }
 
+function formatBytes(bytes) {
+  if (bytes == null || !Number.isFinite(Number(bytes))) return "—";
+  const n = Number(bytes);
+  if (n < 1024) return `${Math.round(n)} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatMbps(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return `${Number(value).toFixed(1)} Mbps`;
+}
+
 const JUDGE_SCORE_MAX = 25;
 const MAX_JUDGES_PER_PANEL = 5;
 
@@ -2120,6 +2134,103 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     heap {systemStatus.process?.heapUsedMb ?? "—"} /{" "}
                     {systemStatus.process?.heapTotalMb ?? "—"} MB
                   </p>
+                </div>
+
+                <div className="ap-network-block">
+                  <div className="ap-panel-head">
+                    <div>
+                      <h3>Network</h3>
+                      <p className="ap-muted">
+                        EC2 = live host NIC on the API instance. Amplify = CloudWatch CDN
+                        traffic (last {systemStatus.network?.amplify?.windowMinutes ?? 60}m).
+                      </p>
+                    </div>
+                  </div>
+                  <div className="ap-network-grid">
+                    <article className="ap-network-card">
+                      <header className="ap-network-card-head">
+                        <h4>EC2</h4>
+                        <span className="ap-muted">
+                          {systemStatus.network?.ec2?.iface
+                            ? systemStatus.network.ec2.iface
+                            : systemStatus.network?.ec2?.source || "—"}
+                        </span>
+                      </header>
+                      <div className="ap-metric-grid ap-metric-grid--compact">
+                        <div className="ap-metric-card">
+                          <span className="ap-metric-label">Inbound</span>
+                          <strong className="ap-metric-value">
+                            {formatMbps(systemStatus.network?.ec2?.inboundMbps)}
+                          </strong>
+                          <span className="ap-metric-hint">
+                            Total {formatBytes(systemStatus.network?.ec2?.inboundBytesTotal)}
+                          </span>
+                        </div>
+                        <div className="ap-metric-card">
+                          <span className="ap-metric-label">Outbound</span>
+                          <strong className="ap-metric-value">
+                            {formatMbps(systemStatus.network?.ec2?.outboundMbps)}
+                          </strong>
+                          <span className="ap-metric-hint">
+                            Total {formatBytes(systemStatus.network?.ec2?.outboundBytesTotal)}
+                          </span>
+                        </div>
+                      </div>
+                      {systemStatus.network?.ec2?.note && (
+                        <p className="ap-muted ap-network-note">{systemStatus.network.ec2.note}</p>
+                      )}
+                    </article>
+
+                    <article className="ap-network-card">
+                      <header className="ap-network-card-head">
+                        <h4>Amplify</h4>
+                        <span className="ap-muted">
+                          {systemStatus.network?.amplify?.source === "cloudwatch"
+                            ? "CloudWatch"
+                            : systemStatus.network?.amplify?.source || "—"}
+                        </span>
+                      </header>
+                      <div className="ap-metric-grid ap-metric-grid--compact">
+                        <div className="ap-metric-card">
+                          <span className="ap-metric-label">Inbound</span>
+                          <strong className="ap-metric-value">
+                            {formatMbps(systemStatus.network?.amplify?.inboundMbpsAvg)}
+                          </strong>
+                          <span className="ap-metric-hint">
+                            Window {formatBytes(systemStatus.network?.amplify?.inboundBytes)}
+                          </span>
+                        </div>
+                        <div className="ap-metric-card">
+                          <span className="ap-metric-label">Outbound</span>
+                          <strong className="ap-metric-value">
+                            {formatMbps(systemStatus.network?.amplify?.outboundMbpsAvg)}
+                          </strong>
+                          <span className="ap-metric-hint">
+                            Window {formatBytes(systemStatus.network?.amplify?.outboundBytes)}
+                          </span>
+                        </div>
+                      </div>
+                      {systemStatus.network?.amplify?.note && (
+                        <p className="ap-muted ap-network-note">{systemStatus.network.amplify.note}</p>
+                      )}
+                      {systemStatus.network?.amplify?.error && (
+                        <p className="ap-alert ap-alert--error ap-network-note">
+                          {systemStatus.network.amplify.error}
+                        </p>
+                      )}
+                      {(systemStatus.network?.amplify?.distributionId ||
+                        systemStatus.network?.amplify?.amplifyAppId) && (
+                        <p className="ap-muted ap-network-note">
+                          {systemStatus.network.amplify.distributionId
+                            ? `Dist ${systemStatus.network.amplify.distributionId}`
+                            : `App ${systemStatus.network.amplify.amplifyAppId}`}
+                          {systemStatus.network.amplify.fetchedAt
+                            ? ` · fetched ${formatDate(systemStatus.network.amplify.fetchedAt)}`
+                            : ""}
+                        </p>
+                      )}
+                    </article>
+                  </div>
                 </div>
 
                 <div className="ap-online-block">

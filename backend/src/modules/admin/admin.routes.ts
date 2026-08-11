@@ -19,6 +19,7 @@ import {
   teamRequestsCollection,
   teamsCollection,
   themesCollection,
+  judgePanelsCollection,
   usersCollection
 } from "../../utils/firestoreRefs.js";
 import { hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
@@ -28,10 +29,12 @@ import {
   publicAdminUser,
   publicAnnouncement,
   publicIndividual,
+  publicJudgePanel,
   publicProblemStatement,
   publicTeam,
   publicTeamLight,
-  publicTheme
+  publicTheme,
+  sumJudgeScores
 } from "../../utils/serializers.js";
 import { emitOpenworldUpdate, pushLiveBundle, pushSquadToTeam } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
@@ -63,8 +66,9 @@ import {
   assertPsCodeAvailable,
   ensureProblemStatementCodes
 } from "../../utils/problemStatementCodes.js";
-import type { AnnouncementDoc, ProblemStatementDoc, TeamDoc, ThemeDoc, UserDoc } from "../../types/models.js";
+import type { AnnouncementDoc, JudgePanelDoc, ProblemStatementDoc, TeamDoc, ThemeDoc, UserDoc } from "../../types/models.js";
 import {
+  adminJudgePanelIdParamsSchema,
   adminProblemStatementIdParamsSchema,
   adminRemoveMemberParamsSchema,
   adminTeamIdParamsSchema,
@@ -74,13 +78,18 @@ import {
   adminUserEmailParamsSchema,
   adminUsersQuerySchema,
   announcementSchema,
+  assignTeamJudgePanelSchema,
+  createJudgePanelSchema,
   problemStatementSchema,
   publishDraftsSchema,
   themeSchema,
+  updateJudgePanelSchema,
+  updateTeamJudgeScoresSchema,
   updateTeamScoreSchema,
   updateTeamStatusSchema,
   updateTeamWinnerSchema
 } from "./admin.validation.js";
+import { randomUUID } from "crypto";
 
 export const adminRouter = Router();
 
@@ -296,6 +305,275 @@ adminRouter.patch(
       sendData(res, publicTeam(updated));
       void pushSquadToTeam(id, [], known);
       void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.patch(
+  "/admin/teams/:id/judge-panel",
+  validate({ params: adminTeamParamsSchema, body: assignTeamJudgePanelSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const judgePanelId =
+        req.body.judgePanelId == null ? null : String(req.body.judgePanelId).trim() || null;
+
+      if (judgePanelId) {
+        const panelSnap = await judgePanelsCollection.doc(judgePanelId).get();
+        if (!panelSnap.exists) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Judge panel was not found.");
+        }
+      }
+
+      let known: TeamDoc | null = null;
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(id);
+        const team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        if (deriveTeamState(team) !== "APPROVED") {
+          throw new HttpError(409, ERROR_CODES.CONFLICT, "Only approved teams can be assigned a judge panel.");
+        }
+
+        tx.update(teamRef, {
+          judgePanelId,
+          judgeScores: [],
+          score: 0,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        known = { ...team, judgePanelId, judgeScores: [], score: 0 };
+      });
+
+      invalidateDirectoryTeamCaches();
+      const updated = await hydrateTeam(known!);
+      sendData(res, publicTeam(updated));
+      void pushSquadToTeam(id, [], known);
+      void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.patch(
+  "/admin/teams/:id/judge-scores",
+  validate({ params: adminTeamParamsSchema, body: updateTeamJudgeScoresSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const incoming = req.body.scores as Array<{ judgeId: string; value: number }>;
+
+      let known: TeamDoc | null = null;
+      await firestore.runTransaction(async (tx) => {
+        const teamRef = teamsCollection.doc(id);
+        const team = teamFromSnap(await tx.get(teamRef));
+        if (!team) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Team was not found.");
+        }
+        if (deriveTeamState(team) !== "APPROVED") {
+          throw new HttpError(409, ERROR_CODES.CONFLICT, "Only approved teams can receive scores.");
+        }
+        if (!team.judgePanelId) {
+          throw new HttpError(409, ERROR_CODES.CONFLICT, "Assign a judge panel before saving scores.");
+        }
+
+        const panelSnap = await tx.get(judgePanelsCollection.doc(team.judgePanelId));
+        if (!panelSnap.exists) {
+          throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Assigned judge panel was not found.");
+        }
+        const panel = { id: panelSnap.id, ...(panelSnap.data() as Omit<JudgePanelDoc, "id">) };
+        const judgeIds = new Set((panel.judges || []).map((j) => j.id));
+        if (!judgeIds.size) {
+          throw new HttpError(409, ERROR_CODES.CONFLICT, "This judge panel has no members.");
+        }
+
+        const byId = new Map<string, number>();
+        for (const row of incoming) {
+          if (!judgeIds.has(row.judgeId)) {
+            throw new HttpError(400, ERROR_CODES.BAD_REQUEST, `Unknown judge id: ${row.judgeId}`);
+          }
+          byId.set(row.judgeId, Math.max(0, Math.min(25, Math.floor(row.value))));
+        }
+        for (const judgeId of judgeIds) {
+          if (!byId.has(judgeId)) {
+            throw new HttpError(400, ERROR_CODES.BAD_REQUEST, "Scores are required for every judge on the panel.");
+          }
+        }
+
+        const judgeScores = Array.from(judgeIds).map((judgeId) => ({
+          judgeId,
+          value: byId.get(judgeId)!
+        }));
+        const score = sumJudgeScores(judgeScores);
+
+        tx.update(teamRef, {
+          judgeScores,
+          score,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        known = { ...team, judgeScores, score };
+      });
+
+      invalidateDirectoryTeamCaches();
+      const updated = await hydrateTeam(known!);
+      sendData(res, publicTeam(updated));
+      void pushSquadToTeam(id, [], known);
+      void pushLiveBundle([updated.leaderEmail, ...updated.memberEmails]);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.get("/admin/judge-panels", async (_req, res, next) => {
+  try {
+    const snapshot = await judgePanelsCollection.orderBy("serialNumber", "asc").get();
+    const items = snapshot.docs.map((doc) =>
+      publicJudgePanel({ id: doc.id, ...(doc.data() as Omit<JudgePanelDoc, "id">) })
+    );
+    sendData(res, items);
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post(
+  "/admin/judge-panels",
+  validate({ body: createJudgePanelSchema }),
+  async (req, res, next) => {
+    try {
+      const names = (req.body.judges as Array<{ name: string }>).map((j) => String(j.name).trim());
+      const latest = await judgePanelsCollection.orderBy("serialNumber", "desc").limit(1).get();
+      const serialNumber = latest.empty
+        ? 1
+        : Number((latest.docs[0].data() as { serialNumber?: number }).serialNumber || 0) + 1;
+
+      const ref = judgePanelsCollection.doc();
+      const now = FieldValue.serverTimestamp();
+      const judges = names.map((name, order) => ({
+        id: randomUUID(),
+        name,
+        order
+      }));
+      await ref.create({
+        id: ref.id,
+        serialNumber,
+        judges,
+        postedByEmail: req.currentUser!.email,
+        createdAt: now,
+        updatedAt: now
+      });
+
+      sendData(
+        res,
+        publicJudgePanel({
+          id: ref.id,
+          serialNumber,
+          judges,
+          postedByEmail: req.currentUser!.email,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }),
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.patch(
+  "/admin/judge-panels/:id",
+  validate({ params: adminJudgePanelIdParamsSchema, body: updateJudgePanelSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const ref = judgePanelsCollection.doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Judge panel was not found.");
+      }
+      const existing = snap.data() as Omit<JudgePanelDoc, "id">;
+      const incoming = req.body.judges as Array<{ id?: string; name: string }>;
+      const existingById = new Map((existing.judges || []).map((j) => [j.id, j]));
+
+      const judges = incoming.map((row, order) => {
+        const name = String(row.name).trim();
+        const idKeep =
+          row.id && existingById.has(row.id) ? row.id : randomUUID();
+        return { id: idKeep, name, order };
+      });
+
+      await ref.update({
+        judges,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+
+      // Drop score entries for removed judges; keep panel assignment.
+      const keepIds = new Set(judges.map((j) => j.id));
+      const teamsSnap = await teamsCollection.where("judgePanelId", "==", id).get();
+      for (const teamDoc of teamsSnap.docs) {
+        const team = teamDoc.data() as TeamDoc;
+        const prev = Array.isArray(team.judgeScores) ? team.judgeScores : [];
+        const nextScores = prev.filter((s) => keepIds.has(s.judgeId));
+        const changed =
+          nextScores.length !== prev.length ||
+          nextScores.some((s, i) => s.judgeId !== prev[i]?.judgeId);
+        if (changed) {
+          await teamDoc.ref.update({
+            judgeScores: nextScores,
+            score: sumJudgeScores(nextScores),
+            updatedAt: FieldValue.serverTimestamp()
+          });
+        }
+      }
+      if (!teamsSnap.empty) invalidateDirectoryTeamCaches();
+
+      sendData(
+        res,
+        publicJudgePanel({
+          id,
+          serialNumber: existing.serialNumber,
+          judges,
+          postedByEmail: existing.postedByEmail,
+          createdAt: existing.createdAt,
+          updatedAt: new Date()
+        })
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+adminRouter.delete(
+  "/admin/judge-panels/:id",
+  validate({ params: adminJudgePanelIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params as { id: string };
+      const ref = judgePanelsCollection.doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        throw new HttpError(404, ERROR_CODES.NOT_FOUND, "Judge panel was not found.");
+      }
+
+      const teamsSnap = await teamsCollection.where("judgePanelId", "==", id).get();
+      for (const teamDoc of teamsSnap.docs) {
+        await teamDoc.ref.update({
+          judgePanelId: null,
+          judgeScores: [],
+          score: 0,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      }
+      await ref.delete();
+      if (!teamsSnap.empty) invalidateDirectoryTeamCaches();
+
+      sendData(res, { id, deleted: true, teamsCleared: teamsSnap.size });
     } catch (error) {
       next(error);
     }

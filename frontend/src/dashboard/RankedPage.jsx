@@ -37,6 +37,17 @@ function formatScore(value) {
 function mapApprovedTeam(apiTeam) {
   const leaderEmail = apiTeam.leader?.email;
   const score = apiTeam.score ?? 0;
+  const breakdown = Array.isArray(apiTeam.judgeBreakdown)
+    ? apiTeam.judgeBreakdown
+        .slice()
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map((j) => ({
+          judgeId: j.judgeId,
+          name: j.name || 'Judge',
+          order: j.order ?? 0,
+          value: Number(j.value) || 0,
+        }))
+    : [];
   return {
     id: apiTeam.id,
     name: apiTeam.name,
@@ -54,6 +65,16 @@ function mapApprovedTeam(apiTeam) {
     })),
     memberCount: apiTeam.memberCount ?? apiTeam.members?.length ?? 0,
     maxSize: apiTeam.maxSize || SQUAD_SIZE,
+    judgePanel: apiTeam.judgePanel
+      ? {
+          id: apiTeam.judgePanel.id,
+          serialNumber: apiTeam.judgePanel.serialNumber,
+          serialLabel:
+            apiTeam.judgePanel.serialLabel ||
+            `Panel ${String(apiTeam.judgePanel.serialNumber).padStart(2, '0')}`,
+        }
+      : null,
+    judgeBreakdown: breakdown,
   };
 }
 
@@ -134,12 +155,14 @@ function RosterGrid({ slots, emptyLabel = 'TBD', compact = false }) {
 
 /**
  * Ranked board — blank podium slots until final evaluation, then approved
- * full squads listed below in the same roster layout as Competitive.
+ * full squads listed below. Tap a squad card to expand judge marks in-place
+ * (same pattern as Openworld squad roster expand).
  */
 export default function RankedPage() {
   const [teams, setTeams] = useState(() => lastRankedTeams || []);
   const [loading, setLoading] = useState(!lastRankedTeams);
   const [error, setError] = useState('');
+  const [expandedTeamId, setExpandedTeamId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,9 +176,13 @@ export default function RankedPage() {
         const mapped = (approved || []).map(mapApprovedTeam);
         const qualified = mapped
           .filter((team) => team.memberCount === SQUAD_SIZE)
-          .sort((a, b) => teamJoinedAt(a) - teamJoinedAt(b) || a.name.localeCompare(b.name));
+          .sort((a, b) => {
+            const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
+            if (scoreDiff !== 0) return scoreDiff;
+            // Same score (incl. all still 0 before judging) → earliest approval first
+            return teamJoinedAt(a) - teamJoinedAt(b) || a.name.localeCompare(b.name);
+          });
 
-        // Keep declared winner even if roster size filter would hide them
         const winner = mapped.find((t) => t.isWinner);
         if (winner && !qualified.some((t) => t.id === winner.id)) {
           qualified.unshift(winner);
@@ -188,6 +215,10 @@ export default function RankedPage() {
     [winnerTeam]
   );
 
+  function toggleTeamCard(teamId) {
+    setExpandedTeamId((cur) => (cur === teamId ? null : teamId));
+  }
+
   return (
     <div className="rk-shell cq-shell">
       <div className="cq-bg" />
@@ -218,7 +249,7 @@ export default function RankedPage() {
           <div className="rk-section-head">
             <span className="rk-eyebrow">// Approved Squads</span>
             <h2>Qualified Teams</h2>
-            <p>Admin-approved teams with a full roster of {SQUAD_SIZE} operatives.</p>
+            <p>Tap a squad to expand judge panel marks. Total score stays on the card.</p>
           </div>
 
           {loading && <div className="rk-empty">Loading qualified teams…</div>}
@@ -231,20 +262,65 @@ export default function RankedPage() {
             !error &&
             teamRosters.length > 0 && (
               <div className="rk-teams-grid">
-                {teamRosters.map(({ team, slots }) => (
-                  <article key={team.id} className="rk-team-block">
-                    <div className="rk-team-head">
-                      <div>
-                        <span className="rk-team-eyebrow">// Squad</span>
-                        <h3>{team.name}</h3>
-                      </div>
-                      <span className="rk-team-score" aria-label={`Score ${team.scoreLabel}`}>
-                        {team.scoreLabel}
-                      </span>
-                    </div>
-                    <RosterGrid slots={slots} emptyLabel="Empty" compact />
-                  </article>
-                ))}
+                {teamRosters.map(({ team, slots }) => {
+                  const isExpanded = expandedTeamId === team.id;
+                  return (
+                    <article
+                      key={team.id}
+                      className={`rk-team-block${isExpanded ? ' is-expanded' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="rk-team-toggle"
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleTeamCard(team.id)}
+                      >
+                        <div className="rk-team-head">
+                          <div>
+                            <span className="rk-team-eyebrow">// Squad</span>
+                            <h3>{team.name}</h3>
+                            <span className="rk-team-meta">
+                              Tap to {isExpanded ? 'collapse' : 'view judge marks'}
+                            </span>
+                          </div>
+                          <span
+                            className="rk-team-score"
+                            aria-label={`Score ${team.scoreLabel}`}
+                          >
+                            {team.scoreLabel}
+                          </span>
+                        </div>
+                        {!isExpanded && (
+                          <RosterGrid slots={slots} emptyLabel="Empty" compact />
+                        )}
+                      </button>
+
+                      {isExpanded && (
+                        <div className="rk-judge-inline">
+                          <div className="rk-judge-inline__label">
+                            {team.judgePanel?.serialLabel || 'Judge panel'}
+                          </div>
+                          {team.judgeBreakdown?.length ? (
+                            <ul className="rk-judge-inline__list">
+                              {team.judgeBreakdown.map((judge) => (
+                                <li key={judge.judgeId}>
+                                  <span>{judge.name}</span>
+                                  <strong>{formatScore(judge.value)}</strong>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="rk-judge-inline__empty">
+                              {team.judgePanel
+                                ? 'No individual judge marks saved yet.'
+                                : 'No judge panel assigned yet.'}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
         </section>

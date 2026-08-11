@@ -24,10 +24,24 @@ import {
   teamCodesCollection,
   teamRequestsCollection,
   teamsCollection,
-  usersCollection
+  usersCollection,
+  judgePanelsCollection
 } from "../../utils/firestoreRefs.js";
 import { getHydratedTeam, hydrateTeam, teamFromSnap, userFromSnap } from "../../utils/firestoreLoaders.js";
-import { deriveTeamState, isProblemStatementLive, publicTeam, publicTeamLight } from "../../utils/serializers.js";
+import {
+  deriveTeamState,
+  isProblemStatementLive,
+  publicJudgePanel,
+  publicTeam,
+  publicTeamLight
+} from "../../utils/serializers.js";
+import type {
+  JudgePanelDoc,
+  ProblemStatementDoc,
+  TeamDoc,
+  TeamRequestDoc,
+  UserDoc
+} from "../../types/models.js";
 import { commitTeamCode, findAvailableTeamCode } from "../../utils/teamCodes.js";
 import {
   assertTeamNameAvailable,
@@ -43,7 +57,6 @@ import {
   pushSquadToUser
 } from "../../realtime/broadcast.js";
 import { invalidateSquadCache, seedTeamCache } from "../../realtime/snapshots.js";
-import type { ProblemStatementDoc, TeamDoc, TeamRequestDoc, UserDoc } from "../../types/models.js";
 import {
   createTeamSchema,
   idParamSchema,
@@ -97,6 +110,67 @@ function assertTeamLeader(user: UserDoc, team: TeamDoc, message = "Only the team
   if (user.role !== "LEADER" || team.leaderEmail !== user.email) {
     throw new HttpError(403, ERROR_CODES.FORBIDDEN, message);
   }
+}
+
+type LightTeam = ReturnType<typeof publicTeamLight>;
+
+/** Attach panel serial + judge names to scores for Ranked breakdown. */
+async function withJudgeBreakdown(teams: LightTeam[]) {
+  const panelIds = Array.from(
+    new Set(teams.map((t) => t.judgePanelId).filter((id): id is string => Boolean(id)))
+  );
+  if (!panelIds.length) {
+    return teams.map((team) => ({
+      ...team,
+      judgePanel: null as null | {
+        id: string;
+        serialNumber: number;
+        serialLabel: string;
+      },
+      judgeBreakdown: [] as Array<{
+        judgeId: string;
+        name: string;
+        order: number;
+        value: number;
+      }>
+    }));
+  }
+
+  const snaps = await Promise.all(panelIds.map((id) => judgePanelsCollection.doc(id).get()));
+  const panels = new Map<string, ReturnType<typeof publicJudgePanel>>();
+  snaps.forEach((snap) => {
+    if (!snap.exists) return;
+    panels.set(
+      snap.id,
+      publicJudgePanel({ id: snap.id, ...(snap.data() as Omit<JudgePanelDoc, "id">) })
+    );
+  });
+
+  return teams.map((team) => {
+    const panel = team.judgePanelId ? panels.get(team.judgePanelId) : null;
+    if (!panel) {
+      return {
+        ...team,
+        judgePanel: null,
+        judgeBreakdown: []
+      };
+    }
+    const scoreById = new Map((team.judgeScores || []).map((s) => [s.judgeId, s.value]));
+    return {
+      ...team,
+      judgePanel: {
+        id: panel.id,
+        serialNumber: panel.serialNumber,
+        serialLabel: panel.serialLabel
+      },
+      judgeBreakdown: panel.judges.map((j) => ({
+        judgeId: j.id,
+        name: j.name,
+        order: j.order,
+        value: scoreById.get(j.id) ?? 0
+      }))
+    };
+  });
 }
 
 function assertTeamMember(user: UserDoc, team: TeamDoc) {
@@ -231,7 +305,7 @@ teamsRouter.get("/teams", readRateLimit, validate({ query: listTeamsQuerySchema 
     const cacheKey = `state=${requestedState || "ALL"}&vacancy=${query.hasVacancy ? "1" : "0"}`;
 
     if (requestedState === "APPROVED" && !query.hasVacancy) {
-      const cached = getCachedApprovedTeams<ReturnType<typeof publicTeamLight>[]>();
+      const cached = getCachedApprovedTeams<Awaited<ReturnType<typeof withJudgeBreakdown>>>();
       if (cached) {
         sendData(res, cached);
         return;
@@ -260,17 +334,19 @@ teamsRouter.get("/teams", readRateLimit, validate({ query: listTeamsQuerySchema 
       teams = teams.filter((team) => memberCountOf(team) < (team.maxSize || TEAM_MAX_SIZE));
     }
 
-    const payload = teams
+    const light = teams
       .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
       .map(publicTeamLight);
 
     if (requestedState === "APPROVED" && !query.hasVacancy) {
+      const payload = await withJudgeBreakdown(light);
       setCachedApprovedTeams(payload);
-    } else {
-      setCachedTeamsList(cacheKey, payload);
+      sendData(res, payload);
+      return;
     }
 
-    sendData(res, payload);
+    setCachedTeamsList(cacheKey, light);
+    sendData(res, light);
   } catch (error) {
     next(error);
   }

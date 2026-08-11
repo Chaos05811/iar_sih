@@ -286,6 +286,13 @@
   color: #ff9aa8;
 }
 
+.ch-hint--disqualified {
+  border-color: color-mix(in srgb, var(--ch-red) 55%, transparent);
+  background: color-mix(in srgb, var(--ch-red) 12%, rgba(7, 16, 24, 0.45));
+  color: #ff8a98;
+  font-weight: 600;
+}
+
 .ch-card.is-locked {
   border-color: color-mix(in srgb, var(--ch-red) 40%, transparent);
 }

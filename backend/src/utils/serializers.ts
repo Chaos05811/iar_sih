@@ -1,6 +1,7 @@
 import type {
   AnnouncementDoc,
   FirestoreDate,
+  JudgePanelDoc,
   ProblemStatementDoc,
   TeamDoc,
   TeamWithPeople,
@@ -8,6 +9,8 @@ import type {
   UserDoc
 } from "../types/models.js";
 import type { TeamState } from "../config/constants.js";
+
+export const JUDGE_SCORE_MAX = 25;
 
 export function toIso(value: FirestoreDate) {
   if (!value) return null;
@@ -55,6 +58,48 @@ function publicTeamChallengeFields(
         }
       : null
   };
+}
+
+function publicTeamJudgeFields(team: Pick<TeamDoc, "judgePanelId" | "judgeScores">) {
+  const scores = Array.isArray(team.judgeScores)
+    ? team.judgeScores
+        .filter((s) => s && typeof s.judgeId === "string")
+        .map((s) => ({
+          judgeId: String(s.judgeId),
+          value: Math.max(0, Math.min(JUDGE_SCORE_MAX, Math.floor(Number(s.value) || 0)))
+        }))
+    : [];
+  return {
+    judgePanelId: team.judgePanelId ?? null,
+    judgeScores: scores
+  };
+}
+
+export function publicJudgePanel(panel: JudgePanelDoc) {
+  const judges = Array.isArray(panel.judges)
+    ? panel.judges
+        .slice()
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map((j, index) => ({
+          id: j.id,
+          name: String(j.name || "").trim(),
+          order: typeof j.order === "number" ? j.order : index
+        }))
+    : [];
+  return {
+    id: panel.id,
+    serialNumber: panel.serialNumber,
+    serialLabel: `Panel ${String(panel.serialNumber).padStart(2, "0")}`,
+    judges,
+    postedByEmail: panel.postedByEmail,
+    createdAt: toIso(panel.createdAt),
+    updatedAt: toIso(panel.updatedAt)
+  };
+}
+
+export function sumJudgeScores(scores: Array<{ value: number }> | null | undefined) {
+  if (!Array.isArray(scores) || !scores.length) return 0;
+  return scores.reduce((sum, s) => sum + Math.max(0, Math.min(JUDGE_SCORE_MAX, Math.floor(Number(s.value) || 0))), 0);
 }
 
 export function userBranch(user: UserDoc) {
@@ -122,7 +167,8 @@ export function publicTeam(team: TeamWithPeople) {
     createdAt: toIso(team.createdAt),
     leader: publicUser(team.leader),
     members: team.members.map(publicUser),
-    ...publicTeamChallengeFields(team)
+    ...publicTeamChallengeFields(team),
+    ...publicTeamJudgeFields(team)
   };
 }
 
@@ -184,7 +230,8 @@ export function publicTeamLight(team: TeamDoc) {
     createdAt: toIso(team.createdAt),
     leader,
     members,
-    ...publicTeamChallengeFields(team)
+    ...publicTeamChallengeFields(team),
+    ...publicTeamJudgeFields(team)
   };
 }
 

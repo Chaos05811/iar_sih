@@ -29,8 +29,15 @@ export type TeamDoc = {
   memberEmails: string[];
   /** Denormalized count — kept in sync on create/accept/kick */
   memberCount?: number;
-  /** Sprint score — defaults to 0 until admin sets it */
+  /** Sprint score — denormalized sum of judgeScores (or legacy manual) */
   score?: number;
+  /** Assigned scoring panel (admin) */
+  judgePanelId?: string | null;
+  /** Per-judge marks for the assigned panel (0–25 each) */
+  judgeScores?: Array<{
+    judgeId: string;
+    value: number;
+  }>;
   /** Declared Results Podium winner (admin) */
   isWinner?: boolean;
   /** Denormalized roster for fast WebSocket basic snapshots */
@@ -111,6 +118,20 @@ export type ProblemStatementDoc = {
   status?: "DRAFT" | "LIVE";
   publishedAt?: FirestoreDate;
   createdAt?: FirestoreDate;
+};
+
+export type JudgePanelDoc = {
+  id: string;
+  /** Display serial — Panel 01, Panel 02, … */
+  serialNumber: number;
+  judges: Array<{
+    id: string;
+    name: string;
+    order: number;
+  }>;
+  postedByEmail: string;
+  createdAt?: FirestoreDate;
+  updatedAt?: FirestoreDate;
 };
 
 export type AgentLockDoc = {

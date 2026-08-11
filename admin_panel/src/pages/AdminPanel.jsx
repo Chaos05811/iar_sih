@@ -7,9 +7,13 @@ const NAV = [
   { id: "players", label: "Players", hint: "Directory" },
   { id: "announcements", label: "Announcements", hint: "Broadcast" },
   { id: "scores", label: "Scores", hint: "Ranked feed" },
+  { id: "panels", label: "Judge Panels", hint: "Scoring rooms" },
   { id: "winners", label: "Winner", hint: "Results podium" },
   { id: "problems", label: "Problem Statements", hint: "Challenges" }
 ];
+
+const JUDGE_SCORE_MAX = 25;
+const MAX_JUDGES_PER_PANEL = 5;
 
 const TEAM_FILTERS = ["PENDING", "APPROVED", "REJECTED", "DRAFT", "ALL"];
 const ROLE_FILTERS = ["ALL", "LEADER", "MEMBER", "INDIVIDUAL", "ADMIN"];
@@ -125,6 +129,81 @@ function TeamSubmissionPanel({ team, problems, saving, onDownloadPpt, showChange
   );
 }
 
+function TeamJudgeScoring({
+  team,
+  panels,
+  drafts,
+  saving,
+  onAssignPanel,
+  onDraftChange,
+  onSaveScores
+}) {
+  const panel = panels.find((p) => p.id === team.judgePanelId) || null;
+  const judgeDrafts = drafts[team.id] || {};
+  const total = panel
+    ? panel.judges.reduce((sum, j) => {
+        const n = Number(judgeDrafts[j.id]);
+        return sum + (Number.isFinite(n) ? Math.max(0, Math.min(JUDGE_SCORE_MAX, Math.floor(n))) : 0);
+      }, 0)
+    : 0;
+
+  return (
+    <div className="ap-judge-score">
+      <label className="ap-field">
+        <span>Judge panel</span>
+        <select
+          value={team.judgePanelId || ""}
+          disabled={saving || panels.length === 0}
+          onChange={(e) => onAssignPanel(team.id, e.target.value || null)}
+        >
+          <option value="">{panels.length ? "Select panel…" : "No panels yet"}</option>
+          {panels.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.serialLabel || `Panel ${String(p.serialNumber).padStart(2, "0")}`}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {panel ? (
+        <>
+          <div className="ap-judge-score-list">
+            {panel.judges.map((judge) => (
+              <div key={judge.id} className="ap-judge-score-row">
+                <span className="ap-judge-score-name">{judge.name}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={JUDGE_SCORE_MAX}
+                  value={judgeDrafts[judge.id] ?? "0"}
+                  disabled={saving}
+                  onChange={(e) => onDraftChange(team.id, judge.id, e.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="ap-judge-score-foot">
+            <strong>
+              Total · {String(total).padStart(2, "0")}
+              <span className="ap-muted"> / {panel.judges.length * JUDGE_SCORE_MAX}</span>
+            </strong>
+            <button
+              type="button"
+              className="ap-btn"
+              disabled={saving}
+              onClick={() => onSaveScores(team.id)}
+            >
+              Save scores
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="ap-muted">Choose a panel to enter per-judge marks (0–{JUDGE_SCORE_MAX}).</p>
+      )}
+    </div>
+  );
+}
+
 function StatusBadge({ state }) {
   return (
     <span className={`ap-badge ap-badge--${String(state || "draft").toLowerCase()}`}>
@@ -156,9 +235,13 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [announcements, setAnnouncements] = useState([]);
   const [problems, setProblems] = useState([]);
   const [themes, setThemes] = useState([]);
+  const [judgePanels, setJudgePanels] = useState([]);
   const [selectedThemeId, setSelectedThemeId] = useState(null);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [psModalOpen, setPsModalOpen] = useState(false);
+  const [panelModalOpen, setPanelModalOpen] = useState(false);
+  const [editingPanelId, setEditingPanelId] = useState(null);
+  const [panelJudgeDrafts, setPanelJudgeDrafts] = useState([{ name: "" }]);
   const [themeForm, setThemeForm] = useState({
     name: "",
     description: "",
@@ -169,7 +252,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [detailLoading, setDetailLoading] = useState(false);
   const [rejectMode, setRejectMode] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [scoreDrafts, setScoreDrafts] = useState({});
+  const [judgeScoreDrafts, setJudgeScoreDrafts] = useState({});
   const [announcementForm, setAnnouncementForm] = useState({
     title: "",
     body: "",
@@ -268,12 +351,6 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       return next;
     });
     setSelectedTeam((cur) => (cur?.id === updated.id ? { ...cur, ...updated } : cur));
-    if (updated.state === "APPROVED") {
-      setScoreDrafts((d) => ({
-        ...d,
-        [updated.id]: d[updated.id] ?? String(updated.score ?? 0)
-      }));
-    }
   }, []);
 
   const loadCore = useCallback(
@@ -285,18 +362,20 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       setLoading(true);
       setError("");
       try {
-        const [teamData, userData, news, ps, themeData] = await Promise.all([
+        const [teamData, userData, news, ps, themeData, panelData] = await Promise.all([
           api.getAdminTeams(),
           api.getUsers({ role: nextRoleFilter, q: nextQuery }),
           api.getAnnouncements(),
           api.getProblemStatements(),
-          api.getThemes()
+          api.getThemes(),
+          api.getJudgePanels()
         ]);
         setAllTeams(teamData);
         setUsers(userData);
         setAnnouncements(news);
         setProblems(Array.isArray(ps) ? ps : []);
         setThemes(Array.isArray(themeData) ? themeData : []);
+        setJudgePanels(Array.isArray(panelData) ? panelData : []);
         setSelectedThemeId((current) => {
           if (themeData?.some((t) => t.id === current)) return current;
           return themeData?.[0]?.id ?? null;
@@ -309,12 +388,25 @@ export default function AdminPanel({ adminUser, onSignOut }) {
               : teamData.filter((t) => t.state === nextTeamFilter);
           return filtered[0]?.id ?? null;
         });
-        setScoreDrafts((prev) => {
+        setJudgeScoreDrafts((prev) => {
           const next = { ...prev };
+          const panelsById = new Map((panelData || []).map((p) => [p.id, p]));
           teamData
             .filter((t) => t.state === "APPROVED")
             .forEach((t) => {
-              if (next[t.id] === undefined) next[t.id] = String(t.score ?? 0);
+              const panel = t.judgePanelId ? panelsById.get(t.judgePanelId) : null;
+              if (!panel) {
+                next[t.id] = {};
+                return;
+              }
+              const existing = Object.fromEntries(
+                (t.judgeScores || []).map((s) => [s.judgeId, String(s.value ?? 0)])
+              );
+              const row = {};
+              panel.judges.forEach((j) => {
+                row[j.id] = existing[j.id] ?? "0";
+              });
+              next[t.id] = row;
             });
           return next;
         });
@@ -354,7 +446,21 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     api
       .getAdminTeam(selectedTeamId)
       .then((team) => {
-        if (!cancelled) setSelectedTeam(team);
+        if (cancelled) return;
+        setSelectedTeam(team);
+        if (team?.state === "APPROVED" && team.judgePanelId) {
+          const panel = judgePanels.find((p) => p.id === team.judgePanelId);
+          if (panel) {
+            const existing = Object.fromEntries(
+              (team.judgeScores || []).map((s) => [s.judgeId, String(s.value ?? 0)])
+            );
+            const row = {};
+            panel.judges.forEach((j) => {
+              row[j.id] = existing[j.id] ?? "0";
+            });
+            setJudgeScoreDrafts((d) => ({ ...d, [team.id]: row }));
+          }
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -369,7 +475,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     return () => {
       cancelled = true;
     };
-  }, [selectedTeamId]);
+  }, [selectedTeamId, judgePanels]);
 
   async function flash(fn) {
     setSaving(true);
@@ -451,18 +557,133 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     });
   }
 
-  async function saveScore(teamId) {
-    const raw = scoreDrafts[teamId];
-    const score = Number(raw);
-    if (!Number.isFinite(score) || score < 0) {
-      setError("Enter a valid score (0–9999).");
+  async function assignTeamPanel(teamId, judgePanelId) {
+    await flash(async () => {
+      const updated = await api.assignTeamJudgePanel(teamId, { judgePanelId });
+      mergeTeamLocal(updated);
+      setSelectedTeam((cur) => (cur?.id === updated.id ? { ...cur, ...updated } : cur));
+      const panel = judgePanels.find((p) => p.id === updated.judgePanelId);
+      const row = {};
+      (panel?.judges || []).forEach((j) => {
+        row[j.id] = "0";
+      });
+      setJudgeScoreDrafts((d) => ({ ...d, [updated.id]: row }));
+      setNotice(
+        updated.judgePanelId
+          ? `${updated.name} assigned to ${panel?.serialLabel || "panel"}.`
+          : `Panel cleared for ${updated.name}.`
+      );
+    });
+  }
+
+  function setJudgeDraft(teamId, judgeId, value) {
+    setJudgeScoreDrafts((d) => ({
+      ...d,
+      [teamId]: { ...(d[teamId] || {}), [judgeId]: value }
+    }));
+  }
+
+  async function saveJudgeScores(teamId) {
+    const team = allTeams.find((t) => t.id === teamId) || selectedTeam;
+    if (!team?.judgePanelId) {
+      setError("Assign a judge panel first.");
+      return;
+    }
+    const panel = judgePanels.find((p) => p.id === team.judgePanelId);
+    if (!panel) {
+      setError("Assigned panel was not found. Refresh and try again.");
+      return;
+    }
+    const drafts = judgeScoreDrafts[teamId] || {};
+    const scores = [];
+    for (const judge of panel.judges) {
+      const n = Number(drafts[judge.id]);
+      if (!Number.isFinite(n) || n < 0 || n > JUDGE_SCORE_MAX) {
+        setError(`Enter 0–${JUDGE_SCORE_MAX} for ${judge.name}.`);
+        return;
+      }
+      scores.push({ judgeId: judge.id, value: Math.floor(n) });
+    }
+    await flash(async () => {
+      const updated = await api.updateTeamJudgeScores(teamId, { scores });
+      mergeTeamLocal(updated);
+      setSelectedTeam((cur) => (cur?.id === updated.id ? { ...cur, ...updated } : cur));
+      const row = Object.fromEntries(
+        (updated.judgeScores || []).map((s) => [s.judgeId, String(s.value ?? 0)])
+      );
+      setJudgeScoreDrafts((d) => ({ ...d, [updated.id]: row }));
+      setNotice(`Scores saved for ${updated.name}: total ${updated.scoreLabel}.`);
+    });
+  }
+
+  function openCreatePanelModal() {
+    setEditingPanelId(null);
+    setPanelJudgeDrafts([{ name: "" }]);
+    setPanelModalOpen(true);
+  }
+
+  function openEditPanelModal(panel) {
+    setEditingPanelId(panel.id);
+    setPanelJudgeDrafts(
+      (panel.judges || []).length
+        ? panel.judges.map((j) => ({ id: j.id, name: j.name }))
+        : [{ name: "" }]
+    );
+    setPanelModalOpen(true);
+  }
+
+  async function saveJudgePanel(e) {
+    e.preventDefault();
+    const rows = panelJudgeDrafts
+      .map((row) => ({ id: row.id, name: String(row.name || "").trim() }))
+      .filter((row) => row.name);
+    if (!rows.length) {
+      setError("Add at least one judge name.");
+      return;
+    }
+    if (rows.length > MAX_JUDGES_PER_PANEL) {
+      setError(`A panel can have at most ${MAX_JUDGES_PER_PANEL} judges.`);
       return;
     }
     await flash(async () => {
-      const updated = await api.updateTeamScore(teamId, { score: Math.floor(score) });
-      mergeTeamLocal(updated);
-      setSelectedTeam(updated);
-      setNotice(`Score set for ${updated.name}: ${updated.scoreLabel}.`);
+      if (editingPanelId) {
+        const updated = await api.updateJudgePanel(editingPanelId, {
+          judges: rows.map((r) => (r.id ? { id: r.id, name: r.name } : { name: r.name }))
+        });
+        setJudgePanels((cur) =>
+          cur
+            .map((p) => (p.id === updated.id ? updated : p))
+            .sort((a, b) => a.serialNumber - b.serialNumber)
+        );
+        setNotice(`${updated.serialLabel} updated.`);
+      } else {
+        const created = await api.createJudgePanel({
+          judges: rows.map((r) => ({ name: r.name }))
+        });
+        setJudgePanels((cur) =>
+          [...cur, created].sort((a, b) => a.serialNumber - b.serialNumber)
+        );
+        setNotice(`${created.serialLabel} created.`);
+      }
+      setPanelModalOpen(false);
+      setEditingPanelId(null);
+      setPanelJudgeDrafts([{ name: "" }]);
+      await loadCore();
+    });
+  }
+
+  async function removeJudgePanel(panel) {
+    if (
+      !window.confirm(
+        `Delete ${panel.serialLabel}? Teams using this panel will have scores cleared.`
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      await api.deleteJudgePanel(panel.id);
+      setJudgePanels((cur) => cur.filter((p) => p.id !== panel.id));
+      setNotice(`${panel.serialLabel} deleted.`);
       await loadCore();
     });
   }
@@ -1051,28 +1272,15 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         onChangePs={resetTeamProblemStatement}
                       />
                       <div className="ap-score-inline">
-                        <label className="ap-field">
-                          <span>Ranked score</span>
-                          <div className="ap-score-row">
-                            <input
-                              type="number"
-                              min={0}
-                              max={9999}
-                              value={scoreDrafts[selectedTeam.id] ?? String(selectedTeam.score ?? 0)}
-                              onChange={(e) =>
-                                setScoreDrafts((d) => ({ ...d, [selectedTeam.id]: e.target.value }))
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="ap-btn"
-                              disabled={saving}
-                              onClick={() => saveScore(selectedTeam.id)}
-                            >
-                              Save score
-                            </button>
-                          </div>
-                        </label>
+                        <TeamJudgeScoring
+                          team={selectedTeam}
+                          panels={judgePanels}
+                          drafts={judgeScoreDrafts}
+                          saving={saving}
+                          onAssignPanel={assignTeamPanel}
+                          onDraftChange={setJudgeDraft}
+                          onSaveScores={saveJudgeScores}
+                        />
                       </div>
                     </div>
                   )}
@@ -1293,7 +1501,10 @@ export default function AdminPanel({ adminUser, onSignOut }) {
             <div className="ap-panel-head">
               <div>
                 <h3>Approved teams</h3>
-                <p className="ap-muted">Scores appear on the student Ranked page.</p>
+                <p className="ap-muted">
+                  Assign a judge panel, enter 0–{JUDGE_SCORE_MAX} per judge. Total feeds the student
+                  Ranked page.
+                </p>
               </div>
             </div>
             {loading ? (
@@ -1337,28 +1548,89 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                           )}
                         </div>
                       </div>
-                      <div className="ap-score-row">
-                        <input
-                          type="number"
-                          min={0}
-                          max={9999}
-                          value={scoreDrafts[team.id] ?? String(team.score ?? 0)}
-                          onChange={(e) =>
-                            setScoreDrafts((d) => ({ ...d, [team.id]: e.target.value }))
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="ap-btn"
-                          disabled={saving}
-                          onClick={() => saveScore(team.id)}
-                        >
-                          Save
-                        </button>
-                      </div>
+                      <TeamJudgeScoring
+                        team={team}
+                        panels={judgePanels}
+                        drafts={judgeScoreDrafts}
+                        saving={saving}
+                        onAssignPanel={assignTeamPanel}
+                        onDraftChange={setJudgeDraft}
+                        onSaveScores={saveJudgeScores}
+                      />
                     </div>
                     );
                   })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {section === "panels" && (
+          <section className="ap-panel ap-panel--full">
+            <div className="ap-panel-head">
+              <div>
+                <h3>Judge panels</h3>
+                <p className="ap-muted">
+                  Create panels with up to {MAX_JUDGES_PER_PANEL} judges. Serial numbers are used when
+                  scoring teams.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="ap-btn ap-btn--cyan"
+                disabled={saving}
+                onClick={openCreatePanelModal}
+              >
+                Add judge panel
+              </button>
+            </div>
+            {loading ? (
+              <Empty>Loading…</Empty>
+            ) : judgePanels.length === 0 ? (
+              <Empty>No judge panels yet. Add one to start scoring.</Empty>
+            ) : (
+              <div className="ap-panel-grid">
+                {judgePanels.map((panel) => (
+                  <article key={panel.id} className="ap-feed-card">
+                    <div className="ap-feed-meta">
+                      <div className="ap-feed-title-row">
+                        <span className="ap-ps-code">
+                          {panel.serialLabel ||
+                            `Panel ${String(panel.serialNumber).padStart(2, "0")}`}
+                        </span>
+                        <strong>
+                          {panel.judges?.length || 0} judge
+                          {(panel.judges?.length || 0) === 1 ? "" : "s"}
+                        </strong>
+                      </div>
+                      <div className="ap-inline-actions">
+                        <button
+                          type="button"
+                          className="ap-btn ap-btn--sm ap-btn--ghost"
+                          disabled={saving}
+                          onClick={() => openEditPanelModal(panel)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="ap-btn ap-btn--sm ap-btn--danger"
+                          disabled={saving}
+                          onClick={() => removeJudgePanel(panel)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                    <ol className="ap-judge-list">
+                      {(panel.judges || []).map((j, i) => (
+                        <li key={j.id}>
+                          <span className="ap-muted">{i + 1}.</span> {j.name}
+                        </li>
+                      ))}
+                    </ol>
+                  </article>
+                ))}
               </div>
             )}
           </section>
@@ -1819,6 +2091,74 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                 </label>
                 <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
                   Save as draft
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {panelModalOpen && (
+          <div className="ap-modal-overlay" role="dialog" aria-modal="true">
+            <div className="ap-modal">
+              <div className="ap-modal-head">
+                <div>
+                  <h3>{editingPanelId ? "Edit judge panel" : "Add judge panel"}</h3>
+                  <p className="ap-muted">
+                    Up to {MAX_JUDGES_PER_PANEL} judges. Serial number is assigned automatically.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="ap-btn ap-btn--sm ap-btn--ghost"
+                  onClick={() => {
+                    setPanelModalOpen(false);
+                    setEditingPanelId(null);
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+              <form className="ap-form" onSubmit={saveJudgePanel}>
+                {panelJudgeDrafts.map((row, index) => (
+                  <label key={row.id || `new-${index}`} className="ap-field">
+                    <span>Judge {index + 1}</span>
+                    <div className="ap-judge-field-row">
+                      <input
+                        value={row.name}
+                        onChange={(e) =>
+                          setPanelJudgeDrafts((cur) =>
+                            cur.map((r, i) => (i === index ? { ...r, name: e.target.value } : r))
+                          )
+                        }
+                        placeholder="Judge full name"
+                        required
+                        minLength={2}
+                      />
+                      {panelJudgeDrafts.length > 1 && (
+                        <button
+                          type="button"
+                          className="ap-btn ap-btn--sm ap-btn--ghost"
+                          onClick={() =>
+                            setPanelJudgeDrafts((cur) => cur.filter((_, i) => i !== index))
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </label>
+                ))}
+                {panelJudgeDrafts.length < MAX_JUDGES_PER_PANEL && (
+                  <button
+                    type="button"
+                    className="ap-btn ap-btn--sm ap-btn--ghost"
+                    onClick={() => setPanelJudgeDrafts((cur) => [...cur, { name: "" }])}
+                  >
+                    Add member
+                  </button>
+                )}
+                <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
+                  {editingPanelId ? "Save panel" : "Create panel"}
                 </button>
               </form>
             </div>

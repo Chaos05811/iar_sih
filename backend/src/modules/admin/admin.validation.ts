@@ -37,6 +37,43 @@ export const updateTeamWinnerSchema = z.object({
   isWinner: z.boolean()
 });
 
+const judgeNameSchema = z.object({
+  name: z.string().trim().min(2).max(80)
+});
+
+const judgeMemberSchema = z.object({
+  id: z.string().min(1).max(64).optional(),
+  name: z.string().trim().min(2).max(80)
+});
+
+export const createJudgePanelSchema = z.object({
+  judges: z.array(judgeNameSchema).min(1).max(5)
+});
+
+export const updateJudgePanelSchema = z.object({
+  judges: z.array(judgeMemberSchema).min(1).max(5)
+});
+
+export const adminJudgePanelIdParamsSchema = z.object({
+  id: z.string().min(1)
+});
+
+export const assignTeamJudgePanelSchema = z.object({
+  judgePanelId: z.string().min(1).max(128).nullable()
+});
+
+export const updateTeamJudgeScoresSchema = z.object({
+  scores: z
+    .array(
+      z.object({
+        judgeId: z.string().min(1).max(64),
+        value: z.number().int().min(0).max(25)
+      })
+    )
+    .min(1)
+    .max(5)
+});
+
 export const announcementSchema = z.object({
   title: z.string().min(3).max(120),
   body: z.string().min(5).max(2000),

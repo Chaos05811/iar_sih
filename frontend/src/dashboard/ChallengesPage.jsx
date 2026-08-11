@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { auth } from '../lib/firebase';
 import { subscribeSquadLive } from '../lib/liveTeam';
 import { loadMyTeam } from './teamStore';
+import { PS_SELECTION_CLOSED } from '../maintenance/enabled';
 
 /** Module cache — paint instantly on remount */
 let lastCatalog = null;
@@ -218,6 +219,10 @@ export default function ChallengesPage() {
   }, [selectionStale, myTeam?.teamId]);
 
   async function confirmSelection(ps) {
+    if (PS_SELECTION_CLOSED) {
+      setSelectError('Problem statement selection is closed.');
+      return;
+    }
     if (!ps || !teamId || selecting || hasActiveSelection) return;
     setSelecting(true);
     setSelectError('');
@@ -366,7 +371,7 @@ export default function ChallengesPage() {
                     >
                       Download as PDF
                     </button>
-                    {isLeader && !hasActiveSelection && briefPs && (
+                    {isLeader && !hasActiveSelection && !PS_SELECTION_CLOSED && briefPs && (
                       <button
                         type="button"
                         className="ch-select-btn"
@@ -475,6 +480,18 @@ export default function ChallengesPage() {
               </span>
             </button>
           </>
+        )}
+
+        {!loading && !error && !browsingLocked && PS_SELECTION_CLOSED && (
+          <div
+            className={`ch-hint${
+              isTeamMember && !hasActiveSelection ? ' ch-hint--disqualified' : ' ch-hint--locked'
+            }`}
+          >
+            {isTeamMember && !hasActiveSelection
+              ? '// Your team is disqualified — you did not select any problem statement.'
+              : '// Problem statement selection is closed — browsing only.'}
+          </div>
         )}
 
         {!loading && !error && !browsingLocked && (
@@ -690,7 +707,7 @@ export default function ChallengesPage() {
                   Download as PDF
                 </button>
 
-                {isLeader && !hasActiveSelection && (
+                {isLeader && !hasActiveSelection && !PS_SELECTION_CLOSED && (
                   <button
                     type="button"
                     className="ch-confirm-btn ch-confirm-btn--primary"

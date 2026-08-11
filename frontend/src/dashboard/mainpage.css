@@ -72,10 +72,9 @@
   flex: 0 0 auto;
   position: relative;
   z-index: 3;
-  display: grid;
-  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
-  gap: 8px;
-  width: 100%;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
   isolation: isolate;
 }
 
@@ -83,6 +82,7 @@
   display: flex;
   align-items: stretch;
   gap: 0;
+  min-width: min(220px, 100%);
   background: linear-gradient(160deg, var(--mp-panel), var(--mp-panel-2));
   border: 1px solid var(--mp-line);
   clip-path: polygon(0 8px, 8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
@@ -121,85 +121,6 @@
   letter-spacing: 0.04em;
   line-height: 1;
   color: var(--mp-cyan);
-}
-
-.mp-reg-note {
-  position: relative;
-  z-index: 1;
-  padding: 7px 10px 8px 12px;
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--mp-red) 18%, transparent), transparent 55%),
-    rgba(10, 16, 22, 0.88);
-  border: 1px solid color-mix(in srgb, var(--mp-red) 55%, transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--mp-red) 20%, transparent) inset,
-    0 4px 16px rgba(0, 0, 0, 0.3);
-  animation: mp-note-pulse 2.4s ease-in-out infinite;
-}
-
-.mp-reg-note::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--mp-red);
-}
-
-.mp-reg-note-eyebrow {
-  display: block;
-  margin-bottom: 2px;
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.52rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #ff8a98;
-}
-
-.mp-reg-note-title {
-  margin: 0 0 3px;
-  font-family: 'Rajdhani', sans-serif;
-  font-size: clamp(0.88rem, 1.8vw, 1.05rem);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #ffe3e7;
-  line-height: 1.15;
-}
-
-.mp-reg-note-body {
-  margin: 0;
-  font-size: clamp(0.68rem, 1.4vw, 0.78rem);
-  line-height: 1.4;
-  color: #d7dde4;
-}
-
-.mp-reg-note-body--second {
-  margin-top: 4px;
-}
-
-.mp-reg-note-body strong {
-  color: #fff;
-  font-weight: 700;
-}
-
-@keyframes mp-note-pulse {
-  0%,
-  100% {
-    border-color: color-mix(in srgb, var(--mp-red) 55%, transparent);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--mp-red) 20%, transparent) inset,
-      0 4px 16px rgba(0, 0, 0, 0.3);
-  }
-  50% {
-    border-color: color-mix(in srgb, var(--mp-red) 85%, transparent);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--mp-red) 30%, transparent) inset,
-      0 4px 16px rgba(0, 0, 0, 0.3),
-      0 0 14px color-mix(in srgb, var(--mp-red) 22%, transparent);
-  }
 }
 
 /* ---------------- Profile card ---------------- */
@@ -399,11 +320,6 @@
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 1150px) {
-  .mp-reg-banner {
-    grid-template-columns: 1fr 1.4fr;
-    gap: 6px;
-  }
-
   .mp-body-row {
     flex-wrap: wrap;
     justify-content: center;
@@ -444,11 +360,11 @@
   }
 
   .mp-reg-banner {
-    grid-template-columns: 1fr;
-    gap: 6px;
+    width: 100%;
   }
 
   .mp-reg-counts {
+    width: 100%;
     clip-path: none;
   }
 
@@ -458,19 +374,6 @@
 
   .mp-reg-stat-value {
     font-size: 1.25rem;
-  }
-
-  .mp-reg-note {
-    padding: 8px 10px 8px 12px;
-  }
-
-  .mp-reg-note-title {
-    font-size: 0.92rem;
-  }
-
-  .mp-reg-note-body {
-    font-size: 0.72rem;
-    line-height: 1.45;
   }
 
   .mp-field-grid {
@@ -499,10 +402,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mp-scan {
-    animation: none;
-  }
-
-  .mp-reg-note {
     animation: none;
   }
 }

@@ -55,6 +55,38 @@ export const api = {
       body: JSON.stringify(body)
     });
   },
+  assignTeamJudgePanel(teamId, body) {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/judge-panel`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    });
+  },
+  updateTeamJudgeScores(teamId, body) {
+    return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/judge-scores`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    });
+  },
+  getJudgePanels() {
+    return apiRequest("/admin/judge-panels");
+  },
+  createJudgePanel(body) {
+    return apiRequest("/admin/judge-panels", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+  },
+  updateJudgePanel(id, body) {
+    return apiRequest(`/admin/judge-panels/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    });
+  },
+  deleteJudgePanel(id) {
+    return apiRequest(`/admin/judge-panels/${encodeURIComponent(id)}`, {
+      method: "DELETE"
+    });
+  },
   updateTeamWinner(teamId, body) {
     return apiRequest(`/admin/teams/${encodeURIComponent(teamId)}/winner`, {
       method: "PATCH",

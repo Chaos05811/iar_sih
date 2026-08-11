@@ -9,8 +9,21 @@ const NAV = [
   { id: "scores", label: "Scores", hint: "Ranked feed" },
   { id: "panels", label: "Judge Panels", hint: "Scoring rooms" },
   { id: "winners", label: "Winner", hint: "Results podium" },
-  { id: "problems", label: "Problem Statements", hint: "Challenges" }
+  { id: "problems", label: "Problem Statements", hint: "Challenges" },
+  { id: "system", label: "System Status", hint: "Ops live" }
 ];
+
+function formatUptime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m ${r}s`;
+  if (m > 0) return `${m}m ${r}s`;
+  return `${r}s`;
+}
 
 const JUDGE_SCORE_MAX = 25;
 const MAX_JUDGES_PER_PANEL = 5;
@@ -236,6 +249,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [problems, setProblems] = useState([]);
   const [themes, setThemes] = useState([]);
   const [judgePanels, setJudgePanels] = useState([]);
+  const [systemStatus, setSystemStatus] = useState(null);
+  const [systemStatusError, setSystemStatusError] = useState("");
+  const [systemStatusLoading, setSystemStatusLoading] = useState(false);
   const [selectedThemeId, setSelectedThemeId] = useState(null);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [psModalOpen, setPsModalOpen] = useState(false);
@@ -424,6 +440,28 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     // Initial load + role filter changes (users). Team filter is in-memory only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roleFilter]);
+
+  const loadSystemStatus = useCallback(async () => {
+    setSystemStatusLoading(true);
+    setSystemStatusError("");
+    try {
+      const data = await api.getSystemStatus();
+      setSystemStatus(data);
+    } catch (err) {
+      setSystemStatusError(err.message || "Failed to load system status.");
+    } finally {
+      setSystemStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section !== "system") return undefined;
+    loadSystemStatus();
+    const timer = setInterval(() => {
+      loadSystemStatus();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [section, loadSystemStatus]);
 
   useEffect(() => {
     setSelectedTeamId((current) => {
@@ -1978,6 +2016,133 @@ export default function AdminPanel({ adminUser, onSignOut }) {
               )}
             </section>
           </div>
+        )}
+
+        {section === "system" && (
+          <section className="ap-panel ap-panel--full">
+            <div className="ap-panel-head ap-panel-head--wrap">
+              <div>
+                <h3>Live ops</h3>
+                <p className="ap-muted">
+                  Process-local metrics for this API instance. Online users = unique emails;
+                  WS clients = open sockets (tabs/devices). Auto-refreshes every 5s.
+                </p>
+              </div>
+              <div className="ap-inline-actions">
+                <button
+                  type="button"
+                  className="ap-btn ap-btn--ghost"
+                  onClick={loadSystemStatus}
+                  disabled={systemStatusLoading}
+                >
+                  {systemStatusLoading ? "Refreshing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {systemStatusError && (
+              <div className="ap-alert ap-alert--error">{systemStatusError}</div>
+            )}
+
+            {!systemStatus && !systemStatusError ? (
+              <Empty>Loading system status…</Empty>
+            ) : systemStatus ? (
+              <>
+                <div className="ap-metric-grid">
+                  <article className="ap-metric-card">
+                    <span className="ap-metric-label">Online users</span>
+                    <strong className="ap-metric-value">
+                      {systemStatus.websocket?.onlineUsers ?? 0}
+                    </strong>
+                    <span className="ap-metric-hint">Unique emails</span>
+                  </article>
+                  <article className="ap-metric-card">
+                    <span className="ap-metric-label">Requests / min</span>
+                    <strong className="ap-metric-value">
+                      {systemStatus.http?.requestsPerMin ?? 0}
+                    </strong>
+                    <span className="ap-metric-hint">Last 60s · /health excluded</span>
+                  </article>
+                  <article className="ap-metric-card">
+                    <span className="ap-metric-label">WS clients</span>
+                    <strong className="ap-metric-value">
+                      {systemStatus.websocket?.clients ?? 0}
+                    </strong>
+                    <span className="ap-metric-hint">Open sockets</span>
+                  </article>
+                  <article className="ap-metric-card">
+                    <span className="ap-metric-label">CPU %</span>
+                    <strong className="ap-metric-value">
+                      {systemStatus.process?.cpuPercentApprox ?? "—"}
+                    </strong>
+                    <span className="ap-metric-hint">
+                      Load {systemStatus.host?.loadAvg1 ?? "—"}
+                    </span>
+                  </article>
+                  <article className="ap-metric-card">
+                    <span className="ap-metric-label">RAM</span>
+                    <strong className="ap-metric-value">
+                      {systemStatus.process?.rssMb ?? "—"}
+                      <span className="ap-metric-unit"> MB rss</span>
+                    </strong>
+                    <span className="ap-metric-hint">
+                      Host free {systemStatus.host?.freememMb ?? "—"} /{" "}
+                      {systemStatus.host?.totalmemMb ?? "—"} MB
+                    </span>
+                  </article>
+                  <article className="ap-metric-card">
+                    <span className="ap-metric-label">Uptime</span>
+                    <strong className="ap-metric-value">
+                      {formatUptime(systemStatus.uptimeSec)}
+                    </strong>
+                    <span className="ap-metric-hint">
+                      Since {formatDate(systemStatus.startedAt)}
+                    </span>
+                  </article>
+                </div>
+
+                <div className="ap-system-meta">
+                  <p className="ap-muted">
+                    Host <code>{systemStatus.host?.hostname || "—"}</code> · PID{" "}
+                    <code>{systemStatus.process?.pid ?? "—"}</code> ·{" "}
+                    <code>{systemStatus.process?.node || "—"}</code>
+                    {" · "}
+                    Lifetime HTTP {systemStatus.http?.total ?? 0}
+                    {" · "}
+                    avg {systemStatus.http?.avgMs ?? 0}ms
+                    {" · "}
+                    2xx {systemStatus.http?.byStatus?.["2xx"] ?? 0} / 4xx{" "}
+                    {systemStatus.http?.byStatus?.["4xx"] ?? 0} / 5xx{" "}
+                    {systemStatus.http?.byStatus?.["5xx"] ?? 0}
+                    {" · "}
+                    /health hits {systemStatus.http?.healthHits ?? 0}
+                    {" · "}
+                    heap {systemStatus.process?.heapUsedMb ?? "—"} /{" "}
+                    {systemStatus.process?.heapTotalMb ?? "—"} MB
+                  </p>
+                </div>
+
+                <div className="ap-online-block">
+                  <div className="ap-panel-head">
+                    <h3>Online emails</h3>
+                    <span className="ap-muted">
+                      {(systemStatus.websocket?.onlineEmails || []).length} listed
+                      {systemStatus.websocket?.onlineUsers > 200 ? " (capped at 200)" : ""}
+                    </span>
+                  </div>
+                  {(systemStatus.websocket?.onlineEmails || []).length === 0 ? (
+                    <Empty>No connected users right now.</Empty>
+                  ) : (
+                    <ul className="ap-online-list">
+                      {(systemStatus.websocket?.onlineEmails || []).map((email) => (
+                        <li key={email}>{email}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </>
+            ) : null}
+          </section>
         )}
 
         {themeModalOpen && (

@@ -4,7 +4,10 @@ const TEAM_HEADERS = [
   "Sr. No.",
   "Team Name",
   "Theme",
+  "PS ID",
+  "PS Number",
   "Problem Statement",
+  "PS Doc ID",
   "Team Score",
   "Winner",
   "Member Role",
@@ -17,7 +20,7 @@ const TEAM_HEADERS = [
 ];
 
 /** Team-level columns that share one merged block per squad (0-based indexes into TEAM_HEADERS). */
-const TEAM_MERGE_COLS = [0, 1, 2, 3, 4, 5];
+const TEAM_MERGE_COLS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 const LONE_HEADERS = [
   "Sr. No.",
@@ -56,22 +59,62 @@ function buildLookups(problems, themes) {
   for (const theme of themes || []) {
     if (theme?.id) themeById.set(theme.id, theme);
   }
-  return { psById, themeById };
+  const liveOrdered = [...(problems || [])]
+    .filter((p) => p.status === "LIVE")
+    .sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta || String(a.title || "").localeCompare(String(b.title || ""));
+    });
+  return { psById, themeById, liveOrdered };
 }
 
-function challengeLabels(team, { psById, themeById }) {
+function challengeLabels(team, { psById, themeById, liveOrdered }) {
   const psId = team?.problemStatementId;
   if (!psId) {
-    return { theme: "", problemStatement: "" };
+    return {
+      theme: "",
+      psId: "",
+      psNumber: "",
+      problemStatement: "",
+      psDocId: ""
+    };
   }
   const ps = psById.get(psId);
   const theme = ps?.themeId ? themeById.get(ps.themeId) : null;
-  const title = ps?.title || "Removed brief";
-  const code = ps?.code || null;
-  const problemStatement = code ? `${code} · ${title}` : title;
+  const storedNum =
+    typeof team.problemStatementNumber === "number" && team.problemStatementNumber > 0
+      ? String(team.problemStatementNumber).padStart(2, "0")
+      : null;
+  const idx = (liveOrdered || []).findIndex((p) => p.id === psId);
+  const psNumber = storedNum || (idx >= 0 ? String(idx + 1).padStart(2, "0") : "");
   return {
     theme: cell(theme?.name || ""),
-    problemStatement
+    psId: cell(ps?.code || ""),
+    psNumber,
+    problemStatement: cell(ps?.title || "Removed brief"),
+    psDocId: cell(psId)
+  };
+}
+
+function emptyTeamCells(team, challenge, teamSr) {
+  return {
+    "Sr. No.": teamSr,
+    "Team Name": cell(team.name),
+    Theme: challenge.theme,
+    "PS ID": challenge.psId,
+    "PS Number": challenge.psNumber,
+    "Problem Statement": challenge.problemStatement,
+    "PS Doc ID": challenge.psDocId,
+    "Team Score": scoreCell(team),
+    Winner: team.isWinner ? "Yes" : "No",
+    "Member Role": "",
+    Name: "",
+    Semester: "",
+    Email: "",
+    Phone: "",
+    Gender: "",
+    Branch: ""
   };
 }
 
@@ -89,7 +132,10 @@ function teamMemberRow(team, memberEmail, usersByEmail, challenge, teamSr) {
     "Sr. No.": teamSr,
     "Team Name": cell(team.name),
     Theme: challenge.theme,
+    "PS ID": challenge.psId,
+    "PS Number": challenge.psNumber,
     "Problem Statement": challenge.problemStatement,
+    "PS Doc ID": challenge.psDocId,
     "Team Score": scoreCell(team),
     Winner: team.isWinner ? "Yes" : "No",
     "Member Role": isLeader ? "Leader" : "Member",
@@ -137,21 +183,7 @@ function teamRows(teams, usersByEmail, lookups) {
 
     const start = rows.length;
     if (ordered.length === 0) {
-      rows.push({
-        "Sr. No.": teamSr,
-        "Team Name": cell(team.name),
-        Theme: challenge.theme,
-        "Problem Statement": challenge.problemStatement,
-        "Team Score": scoreCell(team),
-        Winner: team.isWinner ? "Yes" : "No",
-        "Member Role": "",
-        Name: "",
-        Semester: "",
-        Email: "",
-        Phone: "",
-        Gender: "",
-        Branch: ""
-      });
+      rows.push(emptyTeamCells(team, challenge, teamSr));
     } else {
       for (const email of ordered) {
         rows.push(teamMemberRow(team, email, usersByEmail, challenge, teamSr));
@@ -201,7 +233,9 @@ function sheetFromRows(headers, rows, groups = []) {
   }
 
   ws["!cols"] = headers.map((h) => {
-    if (h === "Sr. No.") return { wch: 8 };
+    if (h === "Sr. No." || h === "PS Number") return { wch: 10 };
+    if (h === "PS ID") return { wch: 14 };
+    if (h === "PS Doc ID") return { wch: 28 };
     if (h === "Team Name" || h === "Problem Statement" || h === "Theme" || h === "Branch") {
       return { wch: 28 };
     }

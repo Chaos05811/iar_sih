@@ -7,6 +7,7 @@ import {
   buildSquadSnapshot
 } from "./snapshots.js";
 import type { UserDoc } from "../types/models.js";
+import { recordWsConnect, recordWsDisconnect } from "../metrics/systemMetrics.js";
 
 const REFRESH_DEBOUNCE_MS = 2000;
 
@@ -75,7 +76,14 @@ export function attachRealtimeHandlers(io: Server) {
       socket.join(teamRoom(teamId));
     }
 
-    console.log(`[ws] connected ${email} sid=${socket.id} teamId=${teamId || "-"}`);
+    const connected = recordWsConnect({
+      id: socket.id,
+      email,
+      teamId: teamId || null
+    });
+    console.log(
+      `[ws] connected ${email} sid=${socket.id} teamId=${teamId || "-"} wsClients=${connected.clients} onlineUsers=${connected.onlineUsers}`
+    );
 
     void sendInitial(socket, email, socket.data.user ?? null);
 
@@ -95,7 +103,10 @@ export function attachRealtimeHandlers(io: Server) {
     });
 
     socket.on("disconnect", (reason) => {
-      console.log(`[ws] disconnected ${email} reason=${reason}`);
+      const left = recordWsDisconnect(socket.id);
+      console.log(
+        `[ws] disconnected ${email} reason=${reason} wsClients=${left.clients} onlineUsers=${left.onlineUsers}`
+      );
     });
   });
 }

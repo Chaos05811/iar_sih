@@ -7,6 +7,7 @@ import { requireRole } from "../../middlewares/rbac.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { sendData } from "../../utils/apiResponse.js";
 import { HttpError } from "../../utils/httpError.js";
+import { getSystemStatusSnapshot } from "../../metrics/systemMetrics.js";
 import { emailAnnouncement, emailTeamStatusChange } from "../../services/emailService.js";
 import {
   agentLocksCollection,
@@ -94,6 +95,10 @@ import { randomUUID } from "crypto";
 export const adminRouter = Router();
 
 adminRouter.use(authMiddleware, requireUser, requireRole("ADMIN"));
+
+adminRouter.get("/admin/system-status", (_req, res) => {
+  sendData(res, getSystemStatusSnapshot());
+});
 
 function filterByState(team: { state?: TeamState } | TeamDoc, state?: TeamState) {
   if (!state) return true;

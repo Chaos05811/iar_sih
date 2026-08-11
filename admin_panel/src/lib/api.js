@@ -179,5 +179,8 @@ export const api = {
     return apiRequest(`/admin/problem-statements/${encodeURIComponent(id)}/publish`, {
       method: "POST"
     });
+  },
+  getSystemStatus() {
+    return apiRequest("/admin/system-status");
   }
 };

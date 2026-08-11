@@ -96,8 +96,12 @@ export const adminRouter = Router();
 
 adminRouter.use(authMiddleware, requireUser, requireRole("ADMIN"));
 
-adminRouter.get("/admin/system-status", (_req, res) => {
-  sendData(res, getSystemStatusSnapshot());
+adminRouter.get("/admin/system-status", async (_req, res, next) => {
+  try {
+    sendData(res, await getSystemStatusSnapshot());
+  } catch (error) {
+    next(error);
+  }
 });
 
 function filterByState(team: { state?: TeamState } | TeamDoc, state?: TeamState) {

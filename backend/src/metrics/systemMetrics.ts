@@ -1,4 +1,5 @@
 import os from "os";
+import { getNetworkSnapshot } from "./networkTraffic.js";
 
 const RPM_WINDOW_MS = 60_000;
 const ONLINE_EMAILS_CAP = 200;
@@ -109,7 +110,7 @@ export function getWsCounts(): { clients: number; onlineUsers: number } {
   return { clients, onlineUsers };
 }
 
-export function getSystemStatusSnapshot() {
+export async function getSystemStatusSnapshot() {
   const now = Date.now();
   pruneHttpWindow(now);
   const mem = process.memoryUsage();
@@ -117,6 +118,7 @@ export function getSystemStatusSnapshot() {
   const onlineEmails = [...new Set([...wsClients.values()].map((c) => c.email))]
     .sort((a, b) => a.localeCompare(b))
     .slice(0, ONLINE_EMAILS_CAP);
+  const network = await getNetworkSnapshot();
 
   return {
     ok: true as const,
@@ -147,6 +149,7 @@ export function getSystemStatusSnapshot() {
       loadAvg1: Math.round((os.loadavg()[0] || 0) * 100) / 100,
       freememMb: mb(os.freemem()),
       totalmemMb: mb(os.totalmem())
-    }
+    },
+    network
   };
 }

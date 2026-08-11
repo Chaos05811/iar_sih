@@ -30,7 +30,13 @@ const envSchema = z.object({
   AWS_S3_BUCKET: z.string().default("sih-2026"),
   /** Local/dev only — prod EC2 should use the instance IAM role (default credential chain). */
   AWS_ACCESS_KEY_ID: z.string().optional(),
-  AWS_SECRET_ACCESS_KEY: z.string().optional()
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Amplify SPA CDN — CloudFront dist id (preferred for BytesDownloaded/Uploaded). */
+  AWS_CLOUDFRONT_DISTRIBUTION_ID: z.string().optional(),
+  /** Fallback Amplify Hosting app id when CloudFront id is unknown. */
+  AWS_AMPLIFY_APP_ID: z.string().optional(),
+  /** CloudFront metrics live in us-east-1 regardless of app region. */
+  AWS_CLOUDFRONT_METRICS_REGION: z.string().default("us-east-1")
 });
 
 export const env = envSchema.parse(process.env);

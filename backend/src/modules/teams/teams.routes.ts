@@ -71,11 +71,13 @@ import {
   updateTeamNameSchema
 } from "./teams.validation.js";
 import {
+  createPptTemplateDownloadUrl,
   createPresentationDownloadUrl,
   createPresentationUploadUrl,
   deletePresentationFile,
   isAllowedPresentationMime,
   MAX_PRESENTATION_BYTES,
+  PPT_TEMPLATE_FILE_NAME,
   verifyPresentationFile
 } from "../../utils/storage.js";
 import { computeProblemStatementNumber, sanitizeStaleTeamChallengeSubmission } from "../../utils/teamChallenge.js";
@@ -110,6 +112,19 @@ function assertTeamLeader(user: UserDoc, team: TeamDoc, message = "Only the team
   if (user.role !== "LEADER" || team.leaderEmail !== user.email) {
     throw new HttpError(403, ERROR_CODES.FORBIDDEN, message);
   }
+}
+
+async function assertPptTemplateLeader(user: UserDoc) {
+  if (user.role === "LEADER") return;
+  if (user.teamId) {
+    const team = teamFromSnap(await teamsCollection.doc(user.teamId).get());
+    if (team && team.leaderEmail === user.email) return;
+  }
+  throw new HttpError(
+    403,
+    ERROR_CODES.FORBIDDEN,
+    "Only the team leader can download the PPT template."
+  );
 }
 
 type LightTeam = ReturnType<typeof publicTeamLight>;
@@ -205,6 +220,33 @@ function applyRosterChangeClearsReview(
     teamUpdate.isWinner = false;
   }
 }
+
+teamsRouter.get(
+  "/teams/ppt-template/download-url",
+  readRateLimit,
+  async (req, res, next) => {
+    try {
+      await assertPptTemplateLeader(req.currentUser!);
+      const downloadUrl = await createPptTemplateDownloadUrl();
+      sendData(res, {
+        downloadUrl,
+        fileName: PPT_TEMPLATE_FILE_NAME
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("missing from storage")) {
+        next(
+          new HttpError(
+            404,
+            ERROR_CODES.NOT_FOUND,
+            "Presentation template is not available right now."
+          )
+        );
+        return;
+      }
+      next(error);
+    }
+  }
+);
 
 teamsRouter.get("/teams/mine", readRateLimit, async (req, res, next) => {
   try {

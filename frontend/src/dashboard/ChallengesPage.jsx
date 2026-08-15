@@ -280,9 +280,7 @@ export default function ChallengesPage() {
       const data = await api.getPresentationDownloadUrl(teamId);
       if (data?.downloadUrl) window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      const msg = err?.message || 'Could not download presentation.';
-      setUploadError(msg);
-      window.alert(msg);
+      setUploadError(err?.message || 'Could not download presentation.');
     } finally {
       setDownloading(false);
     }

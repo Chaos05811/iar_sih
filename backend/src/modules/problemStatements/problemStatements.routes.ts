@@ -25,6 +25,7 @@ import {
   isThemeLive
 } from "../../utils/serializers.js";
 import { ensureProblemStatementCodes } from "../../utils/problemStatementCodes.js";
+import { teamFromSnap } from "../../utils/firestoreLoaders.js";
 import type { ProblemStatementDoc, ThemeDoc } from "../../types/models.js";
 
 export const problemStatementsRouter = Router();
@@ -34,9 +35,13 @@ problemStatementsRouter.get(
   authMiddleware,
   requireUser,
   readRateLimit,
-  async (_req, res, next) => {
+  async (req, res, next) => {
     try {
-      if (req.currentUser?.role !== "LEADER") {
+      const user = req.currentUser;
+      const isRoleLeader = user?.role === "LEADER";
+      const team = user?.teamId ? teamFromSnap(await teamsCollection.doc(user.teamId).get()) : null;
+      const isTeamLeader = Boolean(team && team.leaderEmail === user?.email);
+      if (!isRoleLeader && !isTeamLeader) {
         throw new HttpError(
           403,
           ERROR_CODES.FORBIDDEN,

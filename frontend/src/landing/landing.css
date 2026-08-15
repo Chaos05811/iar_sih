@@ -1800,26 +1800,3 @@
         animation: none !important;
       }
     }
-
-    /* ================= AUDIO TOGGLE ================= */
-    .audio-toggle {
-      position: relative;
-      width: 48px;
-      height: 48px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      background: rgba(10, 30, 41, 0.8);
-      color: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      backdrop-filter: blur(4px);
-      transition: all 0.3s ease;
-      outline: none;
-    }
-    .audio-toggle:hover {
-      background: rgba(15, 42, 56, 1);
-      border-color: #ff4655;
-      color: #ff4655;
-      transform: scale(1.05);
-    }

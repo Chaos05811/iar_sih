@@ -5,7 +5,16 @@ import { corsOrigins, env } from "./config/env.js";
 import { appCheckMiddleware } from "./middlewares/appCheck.middleware.js";
 import { errorHandler, notFoundMiddleware } from "./middlewares/errorHandler.middleware.js";
 import { requestLogger } from "./middlewares/requestLogger.middleware.js";
+import { authMiddleware, requireUser } from "./middlewares/auth.middleware.js";
 import { sendData } from "./utils/apiResponse.js";
+import { ERROR_CODES } from "./config/constants.js";
+import { HttpError } from "./utils/httpError.js";
+import { teamFromSnap } from "./utils/firestoreLoaders.js";
+import { teamsCollection } from "./utils/firestoreRefs.js";
+import {
+  PPT_TEMPLATE_FILE_NAME,
+  createPptTemplateDownloadUrl
+} from "./utils/storage.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { agentsRouter } from "./modules/agents/agents.routes.js";
 import { announcementsRouter } from "./modules/announcements/announcements.routes.js";
@@ -37,6 +46,29 @@ app.use(appCheckMiddleware);
 
 app.get("/health", (_req, res) => {
   sendData(res, { ok: true, service: "iar-sih-backend", port: env.PORT });
+});
+
+/** Registered on app (not a nested router) so it cannot 404 as an unmatched /teams/:id. */
+app.get("/teams/ppt-template/download-url", authMiddleware, requireUser, async (req, res, next) => {
+  try {
+    const user = req.currentUser!;
+    const team = user.teamId ? teamFromSnap(await teamsCollection.doc(user.teamId).get()) : null;
+    const isTeamLeader = Boolean(team && team.leaderEmail === user.email);
+    if (user.role !== "LEADER" && !isTeamLeader) {
+      throw new HttpError(
+        403,
+        ERROR_CODES.FORBIDDEN,
+        "Only the team leader can download the PPT template."
+      );
+    }
+    const downloadUrl = await createPptTemplateDownloadUrl();
+    sendData(res, {
+      downloadUrl,
+      fileName: PPT_TEMPLATE_FILE_NAME
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use(profileRouter);

@@ -81,10 +81,6 @@ export async function createPresentationDownloadUrl(
 }
 
 export async function createPptTemplateDownloadUrl() {
-  const ok = await verifyPresentationFile(PPT_TEMPLATE_STORAGE_PATH, MAX_PRESENTATION_BYTES * 4);
-  if (!ok) {
-    throw new Error("PPT template is missing from storage.");
-  }
   return createPresentationDownloadUrl(PPT_TEMPLATE_STORAGE_PATH, {
     fileName: PPT_TEMPLATE_FILE_NAME,
     mimeType: PPT_TEMPLATE_MIME

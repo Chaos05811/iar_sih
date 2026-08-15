@@ -54,16 +54,6 @@ problemStatementsRouter.get(
         fileName: PPT_TEMPLATE_FILE_NAME
       });
     } catch (error) {
-      if (error instanceof Error && error.message.includes("missing from storage")) {
-        next(
-          new HttpError(
-            404,
-            ERROR_CODES.NOT_FOUND,
-            "Presentation template is not available right now."
-          )
-        );
-        return;
-      }
       next(error);
     }
   }

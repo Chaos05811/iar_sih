@@ -7,6 +7,12 @@ import {
   setCachedProblemStatements
 } from "../../cache/listCache.js";
 import { sendData } from "../../utils/apiResponse.js";
+import { ERROR_CODES } from "../../config/constants.js";
+import { HttpError } from "../../utils/httpError.js";
+import {
+  PPT_TEMPLATE_FILE_NAME,
+  createPptTemplateDownloadUrl
+} from "../../utils/storage.js";
 import {
   problemStatementsCollection,
   teamsCollection,
@@ -22,6 +28,34 @@ import { ensureProblemStatementCodes } from "../../utils/problemStatementCodes.j
 import type { ProblemStatementDoc, ThemeDoc } from "../../types/models.js";
 
 export const problemStatementsRouter = Router();
+
+problemStatementsRouter.get(
+  "/presentations/template/download-url",
+  authMiddleware,
+  requireUser,
+  readRateLimit,
+  async (_req, res, next) => {
+    try {
+      const downloadUrl = await createPptTemplateDownloadUrl();
+      sendData(res, {
+        downloadUrl,
+        fileName: PPT_TEMPLATE_FILE_NAME
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("missing from storage")) {
+        next(
+          new HttpError(
+            404,
+            ERROR_CODES.NOT_FOUND,
+            "Presentation template is not available right now."
+          )
+        );
+        return;
+      }
+      next(error);
+    }
+  }
+);
 
 type PublicPs = ReturnType<typeof publicProblemStatement> & { selectedByTeamsCount: number };
 type ChallengesCatalog = {

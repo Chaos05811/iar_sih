@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { api } from '../lib/api';
 import './ambient.css';
 
 const MUTE_KEY = 'sihAudioMuted';
@@ -21,6 +22,7 @@ export default function AmbientEffects() {
   const onAuth = pathname === '/signin' || pathname === '/signup';
 
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true');
+  const [pptBusy, setPptBusy] = useState(false);
   const playingRef = useRef(false);
 
   // Custom cursor — landing + app chrome; disabled on auth for visibility
@@ -145,18 +147,55 @@ export default function AmbientEffects() {
     }
   };
 
+  const downloadPptTemplate = async (e) => {
+    e.stopPropagation();
+    if (pptBusy) return;
+    setPptBusy(true);
+    try {
+      const data = await api.getPptTemplateDownloadUrl();
+      if (data?.downloadUrl) {
+        window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        throw new Error('Could not download PPT template.');
+      }
+    } catch (err) {
+      window.alert(err?.message || 'Could not download PPT template.');
+    } finally {
+      setPptBusy(false);
+    }
+  };
+
   return (
     <>
       <audio ref={audioRef} src="/bgmusicvalo.m4a" loop preload="auto" />
 
-      <button
-        type="button"
-        className={`audio-toggle hoverable${onDashboard ? ' audio-toggle--dash' : ''}`}
-        aria-label={muted ? 'Unmute music' : 'Mute music'}
-        aria-pressed={!muted}
-        onClick={toggleMute}
-        title={muted ? 'Music off' : 'Music on'}
-      >
+      <div className={`chrome-fab-dock${onDashboard ? ' chrome-fab-dock--dash' : ''}`}>
+        {onDashboard && (
+          <button
+            type="button"
+            className={`ppt-template-toggle hoverable${pptBusy ? ' is-busy' : ''}`}
+            aria-label="Download PPT template"
+            onClick={downloadPptTemplate}
+            disabled={pptBusy}
+            title={pptBusy ? 'Preparing download…' : 'Download PPT template'}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="12" x2="12" y1="11" y2="17" />
+              <polyline points="9 14 12 17 15 14" />
+            </svg>
+            <span className="ppt-template-toggle__label">PPT Template</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="audio-toggle hoverable"
+          aria-label={muted ? 'Unmute music' : 'Mute music'}
+          aria-pressed={!muted}
+          onClick={toggleMute}
+          title={muted ? 'Music off' : 'Music on'}
+        >
         {!muted ? (
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -171,6 +210,7 @@ export default function AmbientEffects() {
           </svg>
         )}
       </button>
+      </div>
 
       <div
         className="cursor-ring"

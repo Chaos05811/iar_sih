@@ -11,7 +11,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       /* ---------------------------------------------------------
          ⚙️ EVENT CONFIG — edit these for your actual event
          --------------------------------------------------------- */
-      var EVENT_DATE = new Date('2026-08-19T10:00:00+05:30');
+      var EVENT_DATE = new Date('2026-08-22T10:00:00+05:30');
 
       /* ---------------------------------------------------------
          PRELOADER
@@ -49,7 +49,7 @@ var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matche
       }
 
       /* ---------------------------------------------------------
-         COUNTDOWN — to 20 Aug 2026, 10:00 AM IST
+         COUNTDOWN — to 22 Aug 2026, 10:00 AM IST
          --------------------------------------------------------- */
       var elDays = document.getElementById('cdDays');
       var elHours = document.getElementById('cdHours');

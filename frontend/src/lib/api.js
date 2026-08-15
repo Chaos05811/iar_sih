@@ -141,7 +141,7 @@ export const api = {
     return apiRequest(`/teams/${encodeURIComponent(teamId)}/presentation/download-url`);
   },
   getPptTemplateDownloadUrl() {
-    return apiRequest('/presentations/template/download-url');
+    return apiRequest('/teams/ppt-template/download-url');
   },
   async uploadPresentation(teamId, file) {
     const mimeType =

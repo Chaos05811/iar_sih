@@ -94,6 +94,15 @@ import { randomUUID } from "crypto";
 
 export const adminRouter = Router();
 
+/** Don't run ADMIN checks on student/API paths that fall through this router. */
+adminRouter.use((req, _res, next) => {
+  if (req.path.startsWith("/admin")) {
+    next();
+    return;
+  }
+  next("router");
+});
+
 adminRouter.use(authMiddleware, requireUser, requireRole("ADMIN"));
 
 adminRouter.get("/admin/system-status", async (_req, res, next) => {

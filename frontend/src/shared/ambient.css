@@ -144,10 +144,24 @@ body.cursor-hover .cursor-ring .cr-circle {
   to { width: 46px; height: 46px; opacity: 0; }
 }
 
-.audio-toggle {
+.audio-dock {
   position: fixed;
   bottom: 2rem;
   right: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 9990;
+}
+
+.audio-dock--dash {
+  z-index: 10050;
+  bottom: 1.25rem;
+  right: 1.25rem;
+}
+
+.audio-dock .audio-toggle {
+  position: relative;
   width: 48px;
   height: 48px;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -156,23 +170,25 @@ body.cursor-hover .cursor-ring .cr-circle {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9990;
   backdrop-filter: blur(4px);
   transition: all 0.3s ease;
   outline: none;
+  flex-shrink: 0;
+  z-index: auto;
+  bottom: auto;
+  right: auto;
 }
 
-.audio-toggle:hover {
+.audio-dock .audio-toggle:hover:not(:disabled) {
   background: rgba(15, 42, 56, 1);
   border-color: #ff4655;
   color: #ff4655;
   transform: scale(1.05);
 }
 
-.audio-toggle--dash {
-  z-index: 10050;
-  bottom: 1.25rem;
-  right: 1.25rem;
+.audio-dock .audio-toggle:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 @media (prefers-reduced-motion: reduce) {

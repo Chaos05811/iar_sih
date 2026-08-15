@@ -138,6 +138,44 @@
   cursor: wait;
 }
 
+/* Portaled beside the global mute FAB — only while Challenges is mounted. */
+.ch-ppt-dock {
+  position: fixed;
+  z-index: 10051;
+  bottom: 1.25rem;
+  right: calc(1.25rem + 48px + 10px);
+  height: 48px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 30, 41, 0.8);
+  color: #fff;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+  outline: none;
+  transition: all 0.3s ease;
+}
+
+.ch-ppt-dock:hover:not(:disabled) {
+  background: rgba(15, 42, 56, 1);
+  border-color: #ff4655;
+  color: #ff4655;
+  transform: scale(1.05);
+}
+
+.ch-ppt-dock:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .ch-list {
   position: relative;
   z-index: 1;

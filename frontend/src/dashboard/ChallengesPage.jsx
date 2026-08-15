@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import './challenges.css';
 import { api } from '../lib/api';
 import { auth } from '../lib/firebase';
@@ -133,7 +134,15 @@ export default function ChallengesPage() {
   const [downloading, setDownloading] = useState(false);
   const [templateBusy, setTemplateBusy] = useState(false);
 
-  const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
+  const leaderEmail = String(teamSnapshot?.leader?.email || teamSnapshot?.leaderId || '')
+    .trim()
+    .toLowerCase();
+  const myEmail = String(auth.currentUser?.email || myTeam?.playerId || '')
+    .trim()
+    .toLowerCase();
+  const isLeader =
+    myTeam?.status === 'active' &&
+    (myTeam?.role === 'leader' || (myEmail && leaderEmail === myEmail));
   const isTeamMember = myTeam?.status === 'active';
   const teamId = myTeam?.teamId || teamSnapshot?.id;
   const selectedPsId = teamSnapshot?.problemStatementId ?? null;
@@ -467,6 +476,7 @@ export default function ChallengesPage() {
   }
 
   return (
+    <>
     <div className="ch-shell">
       <div className="ch-bg" />
 
@@ -476,16 +486,6 @@ export default function ChallengesPage() {
           <h1>Problem Statements</h1>
         </div>
         <div className="ch-topbar-right">
-          {isLeader && (
-            <button
-              type="button"
-              className="ch-refresh"
-              onClick={handleDownloadTemplate}
-              disabled={templateBusy}
-            >
-              {templateBusy ? 'Preparing…' : 'PPT Template'}
-            </button>
-          )}
           <button type="button" className="ch-refresh" onClick={() => load()} disabled={loading}>
             Refresh
           </button>
@@ -927,5 +927,37 @@ export default function ChallengesPage() {
         </div>
       )}
     </div>
+    {isLeader &&
+      createPortal(
+        <button
+          type="button"
+          className="ch-ppt-dock hoverable"
+          aria-label="Download PPT template"
+          title="PPT Template"
+          disabled={templateBusy}
+          onClick={handleDownloadTemplate}
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="12" y1="18" x2="12" y2="12" />
+            <polyline points="9 15 12 18 15 15" />
+          </svg>
+          <span>{templateBusy ? 'Preparing…' : 'PPT Template'}</span>
+        </button>,
+        document.body
+      )}
+    </>
   );
 }

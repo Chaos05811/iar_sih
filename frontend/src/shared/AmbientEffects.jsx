@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
+import { auth } from '../lib/firebase';
+import { subscribeSquadLive } from '../lib/liveTeam';
+import { readCachedProfile } from '../lib/authSession';
 import './ambient.css';
 
 const MUTE_KEY = 'sihAudioMuted';
@@ -23,7 +27,27 @@ export default function AmbientEffects() {
 
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true');
   const [pptBusy, setPptBusy] = useState(false);
+  const [isLeader, setIsLeader] = useState(() => readCachedProfile()?.role === 'LEADER');
   const playingRef = useRef(false);
+
+  useEffect(() => {
+    let unsubSquad = () => {};
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      unsubSquad();
+      unsubSquad = () => {};
+      if (!user?.email) {
+        setIsLeader(false);
+        return;
+      }
+      unsubSquad = subscribeSquadLive(user.email, ({ myTeam }) => {
+        setIsLeader(Boolean(myTeam?.role === 'leader' && myTeam?.status === 'active'));
+      });
+    });
+    return () => {
+      unsubAuth();
+      unsubSquad();
+    };
+  }, []);
 
   // Custom cursor — landing + app chrome; disabled on auth for visibility
   useEffect(() => {
@@ -170,7 +194,7 @@ export default function AmbientEffects() {
       <audio ref={audioRef} src="/bgmusicvalo.m4a" loop preload="auto" />
 
       <div className={`chrome-fab-dock${onDashboard ? ' chrome-fab-dock--dash' : ''}`}>
-        {onDashboard && (
+        {onDashboard && isLeader && (
           <button
             type="button"
             className={`ppt-template-toggle hoverable${pptBusy ? ' is-busy' : ''}`}

@@ -140,6 +140,37 @@ export const api = {
   getPresentationDownloadUrl(teamId) {
     return apiRequest(`/teams/${encodeURIComponent(teamId)}/presentation/download-url`);
   },
+  getPptTemplateDownloadUrl() {
+    return apiRequest('/presentations/template/download-url');
+  },
+  async uploadPresentation(teamId, file) {
+    const mimeType =
+      file.type ||
+      (String(file.name || '')
+        .toLowerCase()
+        .endsWith('.ppt')
+        ? 'application/vnd.ms-powerpoint'
+        : 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    const { uploadUrl, storagePath } = await api.getPresentationUploadUrl(teamId, {
+      fileName: file.name,
+      mimeType,
+      sizeBytes: file.size,
+    });
+    const put = await fetch(uploadUrl, {
+      method: 'PUT',
+      body: file,
+      headers: { 'Content-Type': mimeType },
+    });
+    if (!put.ok) {
+      throw new Error('Could not upload presentation to storage.');
+    }
+    return api.confirmPresentationUpload(teamId, {
+      storagePath,
+      fileName: file.name,
+      mimeType,
+      sizeBytes: file.size,
+    });
+  },
   getRegistrationStats() {
     return apiRequest('/stats/registration');
   },

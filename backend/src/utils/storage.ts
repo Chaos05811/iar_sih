@@ -10,6 +10,12 @@ import { env } from "../config/env.js";
 
 export const MAX_PRESENTATION_BYTES = 25 * 1024 * 1024;
 
+/** Official sprint deck — private object; signed GET only via the API. */
+export const PPT_TEMPLATE_STORAGE_PATH = "ppt_template/SIH-SPRINT-2026.pptx";
+export const PPT_TEMPLATE_FILE_NAME = "SIH-SPRINT-2026.pptx";
+const PPT_TEMPLATE_MIME =
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
 const ALLOWED_PRESENTATION_MIME = new Set([
   "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -58,12 +64,31 @@ export async function createPresentationUploadUrl(
   return { uploadUrl, storagePath };
 }
 
-export async function createPresentationDownloadUrl(storagePath: string) {
+export async function createPresentationDownloadUrl(
+  storagePath: string,
+  opts?: { fileName?: string; mimeType?: string }
+) {
+  const safeName = opts?.fileName ? sanitizePresentationFileName(opts.fileName) : "";
   const command = new GetObjectCommand({
     Bucket: bucketName(),
-    Key: storagePath
+    Key: storagePath,
+    ...(opts?.mimeType ? { ResponseContentType: opts.mimeType } : {}),
+    ...(safeName
+      ? { ResponseContentDisposition: `attachment; filename="${safeName}"` }
+      : {})
   });
   return getSignedUrl(getS3(), command, { expiresIn: 60 * 60 });
+}
+
+export async function createPptTemplateDownloadUrl() {
+  const ok = await verifyPresentationFile(PPT_TEMPLATE_STORAGE_PATH, MAX_PRESENTATION_BYTES * 4);
+  if (!ok) {
+    throw new Error("PPT template is missing from storage.");
+  }
+  return createPresentationDownloadUrl(PPT_TEMPLATE_STORAGE_PATH, {
+    fileName: PPT_TEMPLATE_FILE_NAME,
+    mimeType: PPT_TEMPLATE_MIME
+  });
 }
 
 export async function verifyPresentationFile(storagePath: string, maxBytes: number) {

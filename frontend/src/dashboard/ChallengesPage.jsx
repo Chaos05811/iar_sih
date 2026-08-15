@@ -240,6 +240,12 @@ export default function ChallengesPage() {
     }
   }
 
+  async function failUpload(message) {
+    const msg = message || 'Could not upload presentation.';
+    setUploadError(msg);
+    window.alert(msg);
+  }
+
   async function handleUpload(file) {
     if (!file || !teamId || uploading || !hasActiveSelection) return;
     setUploadError('');
@@ -249,11 +255,11 @@ export default function ChallengesPage() {
       !file.name.toLowerCase().endsWith('.ppt') &&
       !file.name.toLowerCase().endsWith('.pptx')
     ) {
-      setUploadError('Only PowerPoint files (.ppt, .pptx) are allowed.');
+      failUpload('Only PowerPoint files (.ppt, .pptx) are allowed.');
       return;
     }
     if (file.size > 25 * 1024 * 1024) {
-      setUploadError('File is too large. Maximum size is 25 MB.');
+      failUpload('File is too large. Maximum size is 25 MB.');
       return;
     }
     setUploading(true);
@@ -261,7 +267,7 @@ export default function ChallengesPage() {
       const updated = await api.uploadPresentation(teamId, file);
       setTeamSnapshot((prev) => ({ ...(prev || {}), ...updated }));
     } catch (err) {
-      setUploadError(err?.message || 'Could not upload presentation.');
+      failUpload(err?.message || 'Could not upload presentation.');
     } finally {
       setUploading(false);
     }
@@ -274,7 +280,9 @@ export default function ChallengesPage() {
       const data = await api.getPresentationDownloadUrl(teamId);
       if (data?.downloadUrl) window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      setUploadError(err?.message || 'Could not download presentation.');
+      const msg = err?.message || 'Could not download presentation.';
+      setUploadError(msg);
+      window.alert(msg);
     } finally {
       setDownloading(false);
     }

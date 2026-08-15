@@ -389,9 +389,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       const nextQuery = overrides.userQuery !== undefined ? overrides.userQuery : userQuery;
       const nextTeamFilter = overrides.teamFilter ?? teamFilter;
 
-      setLoading(true);
-      setError("");
-      try {
+    setLoading(true);
+    setError("");
+    try {
         const [teamData, userData, news, ps, themeData, panelData] = await Promise.all([
           api.getAdminTeams(),
           api.getUsers({ role: nextRoleFilter, q: nextQuery }),
@@ -410,7 +410,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
           if (themeData?.some((t) => t.id === current)) return current;
           return themeData?.[0]?.id ?? null;
         });
-        setSelectedTeamId((current) => {
+      setSelectedTeamId((current) => {
           if (teamData.some((t) => t.id === current)) return current;
           const filtered =
             nextTeamFilter === "ALL"
@@ -442,9 +442,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
         });
       } catch (err) {
         setError(err.message || "Failed to load admin data.");
-      } finally {
-        setLoading(false);
-      }
+    } finally {
+      setLoading(false);
+    }
     },
     [roleFilter, userQuery, teamFilter]
   );
@@ -486,7 +486,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
 
   useEffect(() => {
     setRejectMode(false);
-    setFeedback("");
+      setFeedback("");
     if (!selectedTeamId) {
       setSelectedTeam(null);
       setDetailLoading(false);
@@ -1126,13 +1126,13 @@ export default function AdminPanel({ adminUser, onSignOut }) {
 
       <main className="ap-main">
         <header className="ap-topbar">
-          <div>
+            <div>
             <p className="ap-eyebrow">// {NAV.find((n) => n.id === section)?.hint}</p>
             <h2>{NAV.find((n) => n.id === section)?.label}</h2>
-          </div>
+            </div>
           <div className="ap-topbar-actions">
-            <button
-              type="button"
+                <button
+                  type="button"
               className="ap-btn ap-btn--ghost"
               onClick={exportRosterExcel}
               disabled={loading || saving || exporting}
@@ -1163,42 +1163,42 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                       onClick={() => setTeamFilter(f)}
                     >
                       {f}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                </button>
+              ))}
+            </div>
+          </div>
 
-              {loading ? (
+          {loading ? (
                 <Empty>Loading teams…</Empty>
-              ) : teams.length === 0 ? (
+          ) : teams.length === 0 ? (
                 <Empty>No teams in this filter.</Empty>
               ) : (
                 <div className="ap-team-list">
                   {teams.map((team, index) => (
-                    <button
-                      key={team.id}
-                      type="button"
+                <button
+                  key={team.id}
+                  type="button"
                       className={`ap-team-row${selectedTeamId === team.id ? " is-selected" : ""}`}
-                      onClick={() => setSelectedTeamId(team.id)}
-                    >
+                  onClick={() => setSelectedTeamId(team.id)}
+                >
                       <span className="ap-team-row-sr" aria-hidden="true">
                         {index + 1}
                       </span>
                       <div className="ap-team-row-main">
-                        <strong>{team.name}</strong>
-                        <small>{team.teamCode}</small>
+                    <strong>{team.name}</strong>
+                    <small>{team.teamCode}</small>
                       </div>
                       <div className="ap-team-row-meta">
-                        <span>
-                          {team.memberCount}/{team.maxSize}
-                        </span>
-                        <StatusBadge state={team.state} />
+                  <span>
+                    {team.memberCount}/{team.maxSize}
+                  </span>
+                    <StatusBadge state={team.state} />
                       </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
 
             <section className="ap-panel ap-panel--detail">
               {detailLoading && selectedTeamId ? (
@@ -1208,16 +1208,16 @@ export default function AdminPanel({ adminUser, onSignOut }) {
               ) : (
                 <>
                   <div className="ap-detail-head">
-                    <div>
+                <div>
                       <p className="ap-eyebrow">Team lead · {selectedTeam.leader?.email}</p>
-                      <h3>{selectedTeam.name}</h3>
+                  <h3>{selectedTeam.name}</h3>
                       <p className="ap-muted">
                         Code {selectedTeam.teamCode} · {selectedTeam.memberCount}/
                         {selectedTeam.maxSize} members
                       </p>
-                    </div>
-                    <StatusBadge state={selectedTeam.state} />
-                  </div>
+                </div>
+                <StatusBadge state={selectedTeam.state} />
+              </div>
 
                   <div className="ap-roster">
                     {(selectedTeam.members || []).map((m) => {
@@ -1227,11 +1227,11 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         <div key={m.id || m.email} className="ap-roster-item">
                           <div className="ap-roster-item__main">
                             <strong>{m.name}</strong>
-                            <span>
+                    <span>
                               {m.email}
                               {isLead ? " · Lead" : ""}
-                            </span>
-                          </div>
+                    </span>
+                  </div>
                           {!isLead && (
                             <button
                               type="button"
@@ -1246,14 +1246,14 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         </div>
                       );
                     })}
-                  </div>
+              </div>
 
-                  {selectedTeam.feedback && (
+              {selectedTeam.feedback && (
                     <div className="ap-feedback-stored">
                       <span className="ap-eyebrow">Stored feedback</span>
-                      <p>{selectedTeam.feedback}</p>
-                    </div>
-                  )}
+                  <p>{selectedTeam.feedback}</p>
+                </div>
+              )}
 
                   {selectedTeam.state === "PENDING" && (
                     <div className="ap-actions-block">
@@ -1280,13 +1280,13 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         <div className="ap-reject-box">
                           <label className="ap-field">
                             <span>Feedback for team leader (required)</span>
-                            <textarea
-                              value={feedback}
+                <textarea
+                  value={feedback}
                               onChange={(e) => setFeedback(e.target.value)}
                               placeholder="Explain what to fix before re-submitting…"
                               rows={4}
-                            />
-                          </label>
+                />
+              </label>
                           <div className="ap-btn-row">
                             <button
                               type="button"
@@ -1346,14 +1346,14 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     />
                   )}
 
-                  <button
-                    type="button"
+                <button
+                  type="button"
                     className="ap-btn ap-btn--ghost ap-btn--danger-text"
                     disabled={saving}
                     onClick={() => removeTeam(selectedTeam)}
                   >
                     Delete team
-                  </button>
+                </button>
                 </>
               )}
             </section>
@@ -1367,16 +1367,16 @@ export default function AdminPanel({ adminUser, onSignOut }) {
               <div className="ap-toolbar">
                 <div className="ap-chips">
                   {ROLE_FILTERS.map((r) => (
-                    <button
+                <button
                       key={r}
-                      type="button"
+                  type="button"
                       className={`ap-chip${roleFilter === r ? " is-active" : ""}`}
                       onClick={() => setRoleFilter(r)}
-                    >
+                >
                       {r}
-                    </button>
+                </button>
                   ))}
-                </div>
+              </div>
                 <div className="ap-chips" aria-label="Sort players">
                   {PLAYER_SORTS.map((s) => (
                     <button
@@ -1386,9 +1386,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                       onClick={() => setPlayerSort(s.id)}
                     >
                       {s.label}
-                    </button>
+              </button>
                   ))}
-                </div>
+            </div>
                 <form
                   className="ap-search"
                   onSubmit={(e) => {
@@ -1551,14 +1551,14 @@ export default function AdminPanel({ adminUser, onSignOut }) {
         {section === "scores" && (
           <section className="ap-panel ap-panel--full">
             <div className="ap-panel-head">
-              <div>
+            <div>
                 <h3>Approved teams</h3>
                 <p className="ap-muted">
                   Assign a judge panel, enter 0–{JUDGE_SCORE_MAX} per judge. Total feeds the student
                   Ranked page.
                 </p>
-              </div>
             </div>
+          </div>
             {loading ? (
               <Empty>Loading…</Empty>
             ) : approvedTeams.length === 0 ? (
@@ -1580,9 +1580,9 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         </small>
                         <div className="ap-score-card-submission">
                           {psMeta ? (
-                            <span>
+                  <span>
                               {psMeta.code || `PS #${psMeta.num}`} · {psMeta.title}
-                            </span>
+                  </span>
                           ) : (
                             <span className="ap-muted">No problem statement selected</span>
                           )}
@@ -1598,7 +1598,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                           ) : (
                             <span className="ap-muted">No PPT uploaded</span>
                           )}
-                        </div>
+                </div>
                       </div>
                       <TeamJudgeScoring
                         team={team}
@@ -1682,23 +1682,23 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                       ))}
                     </ol>
                   </article>
-                ))}
-              </div>
-            )}
-          </section>
+              ))}
+            </div>
+          )}
+        </section>
         )}
 
         {section === "winners" && (
           <section className="ap-panel ap-panel--full">
             <div className="ap-panel-head">
-              <div>
+            <div>
                 <h3>Results podium winner</h3>
                 <p className="ap-muted">
                   Declare one approved team as winner. Their roster and name appear on the student
                   Ranked Results Podium. Remove winner to restore TBD.
                 </p>
-              </div>
             </div>
+          </div>
             {loading ? (
               <Empty>Loading…</Empty>
             ) : approvedTeams.length === 0 ? (
@@ -2286,7 +2286,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                 </label>
                 <label className="ap-field">
                   <span>Theme name</span>
-                  <input
+              <input
                     value={themeForm.name}
                     onChange={(e) => setThemeForm((f) => ({ ...f, name: e.target.value }))}
                     placeholder="e.g. Smart Automation"
@@ -2312,8 +2312,8 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     maxLength={8000}
                     required={themeForm.category === "MISC"}
                     minLength={themeForm.category === "MISC" ? 10 : undefined}
-                  />
-                </label>
+              />
+            </label>
                 <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
                   Save theme as draft
                 </button>
@@ -2354,7 +2354,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                 </label>
                 <label className="ap-field">
                   <span>Full problem statement</span>
-                  <textarea
+              <textarea
                     value={problemForm.description}
                     onChange={(e) =>
                       setProblemForm((f) => ({ ...f, description: e.target.value }))
@@ -2363,12 +2363,12 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                     required
                     minLength={10}
                     rows={12}
-                  />
-                </label>
+              />
+            </label>
                 <button type="submit" className="ap-btn ap-btn--cyan" disabled={saving}>
                   Save as draft
-                </button>
-              </form>
+            </button>
+          </form>
             </div>
           </div>
         )}
@@ -2437,10 +2437,10 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                   {editingPanelId ? "Save panel" : "Create panel"}
                 </button>
               </form>
-            </div>
+          </div>
           </div>
         )}
-      </main>
+    </main>
     </div>
   );
 }

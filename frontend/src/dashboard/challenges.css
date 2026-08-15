@@ -107,6 +107,7 @@
 .ch-topbar-right {
   display: flex;
   align-items: center;
+  gap: 8px;
   margin-left: auto;
   z-index: 2;
   flex-shrink: 0;

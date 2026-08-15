@@ -131,6 +131,7 @@ export default function ChallengesPage() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [downloading, setDownloading] = useState(false);
+  const [templateBusy, setTemplateBusy] = useState(false);
 
   const isLeader = myTeam?.role === 'leader' && myTeam?.status === 'active';
   const isTeamMember = myTeam?.status === 'active';
@@ -283,6 +284,25 @@ export default function ChallengesPage() {
       setUploadError(err?.message || 'Could not download presentation.');
     } finally {
       setDownloading(false);
+    }
+  }
+
+  async function handleDownloadTemplate() {
+    if (templateBusy) return;
+    setTemplateBusy(true);
+    try {
+      const data = await api.getPptTemplateDownloadUrl();
+      if (data?.downloadUrl) {
+        window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        throw new Error('Could not download PPT template.');
+      }
+    } catch (err) {
+      const msg = err?.message || 'Could not download PPT template.';
+      setUploadError(msg);
+      window.alert(msg);
+    } finally {
+      setTemplateBusy(false);
     }
   }
 
@@ -456,6 +476,16 @@ export default function ChallengesPage() {
           <h1>Problem Statements</h1>
         </div>
         <div className="ch-topbar-right">
+          {isLeader && (
+            <button
+              type="button"
+              className="ch-refresh"
+              onClick={handleDownloadTemplate}
+              disabled={templateBusy}
+            >
+              {templateBusy ? 'Preparing…' : 'PPT Template'}
+            </button>
+          )}
           <button type="button" className="ch-refresh" onClick={() => load()} disabled={loading}>
             Refresh
           </button>

@@ -1803,7 +1803,9 @@
 
     /* ================= AUDIO TOGGLE ================= */
     .audio-toggle {
-      position: relative;
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
       width: 48px;
       height: 48px;
       border: 1px solid rgba(255, 255, 255, 0.2);
@@ -1813,6 +1815,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      z-index: 9990;
       backdrop-filter: blur(4px);
       transition: all 0.3s ease;
       outline: none;

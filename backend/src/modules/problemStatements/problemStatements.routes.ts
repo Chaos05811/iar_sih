@@ -36,6 +36,13 @@ problemStatementsRouter.get(
   readRateLimit,
   async (_req, res, next) => {
     try {
+      if (req.currentUser?.role !== "LEADER") {
+        throw new HttpError(
+          403,
+          ERROR_CODES.FORBIDDEN,
+          "Only the team leader can download the PPT template."
+        );
+      }
       const downloadUrl = await createPptTemplateDownloadUrl();
       sendData(res, {
         downloadUrl,

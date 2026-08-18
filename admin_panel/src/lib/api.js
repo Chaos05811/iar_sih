@@ -103,6 +103,34 @@ export const api = {
       `/admin/teams/${encodeURIComponent(teamId)}/presentation/download-url`
     );
   },
+  async exportPresentationsZip() {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("Not signed in. Sign in with an admin account.");
+    }
+    const response = await fetch(`${API_BASE_URL}/admin/presentations/export`, {
+      headers: { Authorization: `Bearer ${await user.getIdToken()}` }
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      const message = payload?.error?.message ?? "Failed to export presentations.";
+      const error = new Error(message);
+      error.status = response.status;
+      throw error;
+    }
+    const blob = await response.blob();
+    const fileName = "sih-sprint-2026-presentations.zip";
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    const count = Number(response.headers.get("X-Presentation-Count") || 0);
+    return { fileName, count };
+  },
   resetTeamProblemStatement(teamId) {
     return apiRequest(
       `/admin/teams/${encodeURIComponent(teamId)}/problem-statement/reset`,

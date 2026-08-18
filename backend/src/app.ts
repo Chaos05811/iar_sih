@@ -37,7 +37,8 @@ app.use(
       }
       callback(new Error(`CORS blocked for origin ${origin}`));
     },
-    credentials: true
+    credentials: true,
+    exposedHeaders: ["X-Presentation-Count", "Content-Disposition"]
   })
 );
 app.use(express.json({ limit: "1mb" }));

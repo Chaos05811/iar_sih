@@ -57,7 +57,11 @@ import {
   setCachedAdminUsersIfCurrent
 } from "../../cache/listCache.js";
 import { releaseTeamName } from "../../utils/teamNames.js";
-import { createPresentationDownloadUrl } from "../../utils/storage.js";
+import {
+  createPresentationDownloadUrl,
+  getPresentationObject,
+  presentationExportFileName
+} from "../../utils/storage.js";
 import {
   clearTeamChallengeSubmission,
   clearTeamsWithProblemStatement
@@ -91,6 +95,20 @@ import {
   updateTeamWinnerSchema
 } from "./admin.validation.js";
 import { randomUUID } from "crypto";
+import { createRequire } from "node:module";
+import { Readable } from "node:stream";
+
+type ZipArchive = {
+  on(event: "error", cb: (error: Error) => void): void;
+  pipe(res: NodeJS.WritableStream): void;
+  append(stream: NodeJS.ReadableStream, opts: { name: string }): void;
+  finalize(): Promise<void>;
+};
+
+const archiver = createRequire(import.meta.url)("archiver") as (
+  format: "zip",
+  options?: { zlib?: { level: number } }
+) => ZipArchive;
 
 export const adminRouter = Router();
 
@@ -1540,6 +1558,69 @@ adminRouter.post(
   }
 );
 
+adminRouter.get("/admin/presentations/export", async (_req, res, next) => {
+  try {
+    const snap = await teamsCollection.get();
+    const teams = snap.docs
+      .map((doc) => teamFromSnap(doc))
+      .filter((team): team is TeamDoc => Boolean(team?.presentation?.storagePath));
+
+    if (!teams.length) {
+      throw new HttpError(404, ERROR_CODES.NOT_FOUND, "No presentations have been uploaded yet.");
+    }
+
+    const usedNames = new Set<string>();
+    const zipName = "sih-sprint-2026-presentations.zip";
+
+    res.setTimeout(15 * 60 * 1000);
+    res.status(200);
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="${zipName}"`);
+    res.setHeader("X-Presentation-Count", String(teams.length));
+    res.setHeader("Access-Control-Expose-Headers", "X-Presentation-Count, Content-Disposition");
+
+    const archive = archiver("zip", { zlib: { level: 0 } });
+    archive.on("error", (error: Error) => {
+      if (!res.headersSent) {
+        next(error);
+        return;
+      }
+      res.destroy(error);
+    });
+    archive.pipe(res);
+
+    for (const team of teams) {
+      const storagePath = team.presentation!.storagePath;
+      try {
+        const object = await getPresentationObject(storagePath);
+        const body = object.Body;
+        if (!body) continue;
+        const stream =
+          typeof (body as { pipe?: unknown }).pipe === "function"
+            ? (body as NodeJS.ReadableStream)
+            : Readable.fromWeb(body as import("node:stream/web").ReadableStream);
+        const entryName = presentationExportFileName(
+          team.name,
+          team.presentation?.fileName,
+          usedNames
+        );
+        archive.append(stream, { name: entryName });
+      } catch (error) {
+        console.warn(
+          `[s3] skip presentation for team ${team.id}:`,
+          error instanceof Error ? error.message : error
+        );
+      }
+    }
+
+    await archive.finalize();
+  } catch (error) {
+    if (!res.headersSent) {
+      next(error);
+    }
+  }
+});
+
 adminRouter.get(
   "/admin/teams/:teamId/presentation/download-url",
   validate({ params: adminTeamIdParamsSchema }),
@@ -1554,10 +1635,14 @@ adminRouter.get(
         throw new HttpError(404, ERROR_CODES.NOT_FOUND, "No presentation has been uploaded for this team.");
       }
 
-      const downloadUrl = await createPresentationDownloadUrl(team.presentation.storagePath);
+      const downloadFileName = presentationExportFileName(team.name, team.presentation.fileName);
+      const downloadUrl = await createPresentationDownloadUrl(team.presentation.storagePath, {
+        fileName: downloadFileName,
+        mimeType: team.presentation.mimeType
+      });
       sendData(res, {
         downloadUrl,
-        fileName: team.presentation.fileName,
+        fileName: downloadFileName,
         mimeType: team.presentation.mimeType,
         sizeBytes: team.presentation.sizeBytes
       });

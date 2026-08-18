@@ -120,6 +120,7 @@ export default function ChallengesPage() {
   const [error, setError] = useState('');
   const [myTeam, setMyTeam] = useState(() => loadMyTeam());
   const [teamSnapshot, setTeamSnapshot] = useState(null);
+  const [teamReady, setTeamReady] = useState(() => !loadMyTeam()?.teamId);
 
   const [rulesOpen, setRulesOpen] = useState(false);
   const [category, setCategory] = useState(null); // 'HARDWARE' | 'SOFTWARE' | 'MISC' | null
@@ -197,6 +198,7 @@ export default function ChallengesPage() {
     return subscribeSquadLive(email, ({ myTeam: nextMy, team }) => {
       if (nextMy) setMyTeam(nextMy);
       if (team) setTeamSnapshot(team);
+      if (team || !nextMy?.teamId) setTeamReady(true);
     });
   }, []);
 
@@ -206,9 +208,13 @@ export default function ChallengesPage() {
     api
       .getMyTeam()
       .then((data) => {
-        if (!cancelled && data?.team) setTeamSnapshot(data.team);
+        if (cancelled) return;
+        if (data?.team) setTeamSnapshot(data.team);
+        setTeamReady(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setTeamReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -518,13 +524,13 @@ export default function ChallengesPage() {
           </>
         )}
 
-        {!loading && !error && !browsingLocked && PS_SELECTION_CLOSED && (
+        {!loading && !error && teamReady && !browsingLocked && PS_SELECTION_CLOSED && (
           <div
             className={`ch-hint${
-              isTeamMember && !hasActiveSelection ? ' ch-hint--disqualified' : ' ch-hint--locked'
+              isTeamMember && !selectedPsId ? ' ch-hint--disqualified' : ' ch-hint--locked'
             }`}
           >
-            {isTeamMember && !hasActiveSelection
+            {isTeamMember && !selectedPsId
               ? '// Your team is disqualified — you did not select any problem statement.'
               : '// Problem statement selection is closed — browsing only.'}
           </div>

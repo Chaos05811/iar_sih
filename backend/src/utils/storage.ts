@@ -48,6 +48,32 @@ export function sanitizePresentationFileName(fileName: string) {
   return fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
 }
 
+function presentationExtension(originalFileName?: string | null) {
+  const match = String(originalFileName || "").match(/(\.pptx?)$/i);
+  return match ? match[1].toLowerCase() : ".pptx";
+}
+
+/** Zip/download name: team name + original ppt/pptx extension. */
+export function presentationExportFileName(
+  teamName: string,
+  originalFileName?: string | null,
+  used?: Set<string>
+) {
+  const ext = presentationExtension(originalFileName);
+  let base = sanitizePresentationFileName(String(teamName || "team")).replace(/\.pptx?$/i, "");
+  if (!base) base = "team";
+  let name = `${base}${ext}`;
+  if (used) {
+    let n = 2;
+    while (used.has(name.toLowerCase())) {
+      name = `${base}-${n}${ext}`;
+      n += 1;
+    }
+    used.add(name.toLowerCase());
+  }
+  return name;
+}
+
 export async function createPresentationUploadUrl(
   teamId: string,
   fileName: string,
@@ -85,6 +111,15 @@ export async function createPptTemplateDownloadUrl() {
     fileName: PPT_TEMPLATE_FILE_NAME,
     mimeType: PPT_TEMPLATE_MIME
   });
+}
+
+export async function getPresentationObject(storagePath: string) {
+  return getS3().send(
+    new GetObjectCommand({
+      Bucket: bucketName(),
+      Key: storagePath
+    })
+  );
 }
 
 export async function verifyPresentationFile(storagePath: string, maxBytes: number) {

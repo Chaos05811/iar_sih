@@ -292,6 +292,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingPpts, setExportingPpts] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -539,6 +540,25 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       setError(err.message || "Action failed.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function exportAllPresentations() {
+    setExportingPpts(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api.exportPresentationsZip();
+      const count = Number(result?.count) || 0;
+      setNotice(
+        count
+          ? `Downloaded ${result.fileName} — ${count} presentation${count === 1 ? "" : "s"}.`
+          : `Downloaded ${result.fileName}.`
+      );
+    } catch (err) {
+      setError(err.message || "Failed to export presentations.");
+    } finally {
+      setExportingPpts(false);
     }
   }
 
@@ -1135,12 +1155,21 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                   type="button"
               className="ap-btn ap-btn--ghost"
               onClick={exportRosterExcel}
-              disabled={loading || saving || exporting}
+              disabled={loading || saving || exporting || exportingPpts}
               title="Download Excel with Teams, Lone Wolves, and Winning Teams"
             >
               {exporting ? "Exporting…" : "Export Excel"}
             </button>
-            <button type="button" className="ap-btn ap-btn--ghost" onClick={loadCore} disabled={loading || saving || exporting}>
+            <button
+              type="button"
+              className="ap-btn ap-btn--ghost"
+              onClick={exportAllPresentations}
+              disabled={loading || saving || exporting || exportingPpts}
+              title="Download a zip of every uploaded team PPT, named by team"
+            >
+              {exportingPpts ? "Exporting PPTs…" : "Export PPTs"}
+            </button>
+            <button type="button" className="ap-btn ap-btn--ghost" onClick={loadCore} disabled={loading || saving || exporting || exportingPpts}>
               Refresh
             </button>
           </div>

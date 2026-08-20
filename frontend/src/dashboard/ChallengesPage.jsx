@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { auth } from '../lib/firebase';
 import { subscribeSquadLive } from '../lib/liveTeam';
 import { loadMyTeam } from './teamStore';
-import { PS_SELECTION_CLOSED } from '../maintenance/enabled';
+import { PS_SELECTION_CLOSED, PPT_SUBMISSION_CLOSED } from '../maintenance/enabled';
 
 /** Module cache — paint instantly on remount */
 let lastCatalog = null;
@@ -263,6 +263,10 @@ export default function ChallengesPage() {
   }
 
   async function handleUpload(file) {
+    if (PPT_SUBMISSION_CLOSED) {
+      failUpload('PPT submission is closed.');
+      return;
+    }
     if (!file || !teamId || uploading || !hasActiveSelection) return;
     setUploadError('');
     const mimeType = defaultPptMime(file);
@@ -303,7 +307,7 @@ export default function ChallengesPage() {
   }
 
   async function handleDownloadTemplate() {
-    if (templateBusy) return;
+    if (PPT_SUBMISSION_CLOSED || templateBusy) return;
     setTemplateBusy(true);
     try {
       const data = await api.getPptTemplateDownloadUrl();
@@ -652,7 +656,7 @@ export default function ChallengesPage() {
           </>
         )}
 
-        {isLeader && hasActiveSelection && (
+        {isLeader && hasActiveSelection && !PPT_SUBMISSION_CLOSED && (
           <section className="ch-upload" aria-label="Presentation upload">
             <div className="ch-upload-head">
               <span className="ch-upload-eyebrow">// Presentation</span>
@@ -682,12 +686,19 @@ export default function ChallengesPage() {
           </section>
         )}
 
-        {isTeamMember && !isLeader && hasActiveSelection && presentation && (
+        {isTeamMember &&
+          hasActiveSelection &&
+          presentation &&
+          (!isLeader || PPT_SUBMISSION_CLOSED) && (
           <section className="ch-upload ch-upload--view" aria-label="Team presentation">
             <div className="ch-upload-head">
               <span className="ch-upload-eyebrow">// Presentation</span>
               <h3>Team presentation</h3>
-              <p>Uploaded by your team lead.</p>
+              <p>
+                {PPT_SUBMISSION_CLOSED
+                  ? 'PPT submission is closed. You can download your uploaded file.'
+                  : 'Uploaded by your team lead.'}
+              </p>
             </div>
             <div className="ch-upload-file">
               <span className="ch-upload-name">{presentation.fileName}</span>
@@ -763,7 +774,10 @@ export default function ChallengesPage() {
                   </button>
                 )}
 
-                {isLeader && hasActiveSelection && viewerPs.id === selectedPsId && (
+                {isLeader &&
+                  hasActiveSelection &&
+                  viewerPs.id === selectedPsId &&
+                  !PPT_SUBMISSION_CLOSED && (
                   <label className={`ch-upload-btn ch-upload-btn--inline${uploading ? ' is-busy' : ''}`}>
                     <input
                       type="file"
@@ -778,6 +792,21 @@ export default function ChallengesPage() {
                     {uploading ? 'Uploading…' : presentation ? 'Replace PPT' : 'Upload PPT'}
                   </label>
                 )}
+
+                {isLeader &&
+                  hasActiveSelection &&
+                  viewerPs.id === selectedPsId &&
+                  PPT_SUBMISSION_CLOSED &&
+                  presentation && (
+                    <button
+                      type="button"
+                      className="ch-confirm-btn ch-confirm-btn--ghost"
+                      onClick={handleDownloadPpt}
+                      disabled={downloading}
+                    >
+                      {downloading ? 'Opening…' : 'Download PPT'}
+                    </button>
+                  )}
 
                 {isTeamMember &&
                   !isLeader &&
@@ -934,6 +963,7 @@ export default function ChallengesPage() {
       )}
     </div>
     {isLeader &&
+      !PPT_SUBMISSION_CLOSED &&
       createPortal(
         <button
           type="button"

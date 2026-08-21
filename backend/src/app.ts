@@ -13,7 +13,9 @@ import { teamFromSnap } from "./utils/firestoreLoaders.js";
 import { teamsCollection } from "./utils/firestoreRefs.js";
 import {
   PPT_TEMPLATE_FILE_NAME,
-  createPptTemplateDownloadUrl
+  VENUE_SHEET_FILE_NAME,
+  createPptTemplateDownloadUrl,
+  createVenueSheetDownloadUrl
 } from "./utils/storage.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { agentsRouter } from "./modules/agents/agents.routes.js";
@@ -66,6 +68,19 @@ app.get("/teams/ppt-template/download-url", authMiddleware, requireUser, async (
     sendData(res, {
       downloadUrl,
       fileName: PPT_TEMPLATE_FILE_NAME
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Venue sheet — any signed-in player; Challenges UI only. */
+app.get("/venue/download-url", authMiddleware, requireUser, async (_req, res, next) => {
+  try {
+    const downloadUrl = await createVenueSheetDownloadUrl();
+    sendData(res, {
+      downloadUrl,
+      fileName: VENUE_SHEET_FILE_NAME
     });
   } catch (error) {
     next(error);

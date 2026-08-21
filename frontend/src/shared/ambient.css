@@ -160,6 +160,11 @@ body.cursor-hover .cursor-ring .cr-circle {
   right: 1.25rem;
 }
 
+/* Challenges Venue button sits to the right of mute — shift mute left. */
+body.ch-has-venue-dock .audio-dock--dash {
+  right: calc(1.25rem + 110px);
+}
+
 .audio-dock .audio-toggle {
   position: relative;
   width: 48px;

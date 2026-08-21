@@ -143,6 +143,9 @@ export const api = {
   getPptTemplateDownloadUrl() {
     return apiRequest('/teams/ppt-template/download-url');
   },
+  getVenueSheetDownloadUrl() {
+    return apiRequest('/venue/download-url');
+  },
   async uploadPresentation(teamId, file) {
     const mimeType =
       file.type ||

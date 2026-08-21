@@ -16,6 +16,12 @@ export const PPT_TEMPLATE_FILE_NAME = "SIH-SPRINT-2026.pptx";
 const PPT_TEMPLATE_MIME =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
+/** Venue allocation sheet — private object; signed GET only via the API. */
+export const VENUE_SHEET_STORAGE_PATH = "venue/venue.xlsx";
+export const VENUE_SHEET_FILE_NAME = "venue.xlsx";
+const VENUE_SHEET_MIME =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 const ALLOWED_PRESENTATION_MIME = new Set([
   "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -110,6 +116,13 @@ export async function createPptTemplateDownloadUrl() {
   return createPresentationDownloadUrl(PPT_TEMPLATE_STORAGE_PATH, {
     fileName: PPT_TEMPLATE_FILE_NAME,
     mimeType: PPT_TEMPLATE_MIME
+  });
+}
+
+export async function createVenueSheetDownloadUrl() {
+  return createPresentationDownloadUrl(VENUE_SHEET_STORAGE_PATH, {
+    fileName: VENUE_SHEET_FILE_NAME,
+    mimeType: VENUE_SHEET_MIME
   });
 }
 

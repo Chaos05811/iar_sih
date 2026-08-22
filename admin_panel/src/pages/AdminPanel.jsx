@@ -283,6 +283,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [rejectMode, setRejectMode] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [judgeScoreDrafts, setJudgeScoreDrafts] = useState({});
+  const [resultsDeclared, setResultsDeclared] = useState(false);
   const [announcementForm, setAnnouncementForm] = useState({
     title: "",
     body: "",
@@ -393,13 +394,14 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     setLoading(true);
     setError("");
     try {
-        const [teamData, userData, news, ps, themeData, panelData] = await Promise.all([
+        const [teamData, userData, news, ps, themeData, panelData, settingsData] = await Promise.all([
           api.getAdminTeams(),
           api.getUsers({ role: nextRoleFilter, q: nextQuery }),
           api.getAnnouncements(),
           api.getProblemStatements(),
           api.getThemes(),
-          api.getJudgePanels()
+          api.getJudgePanels(),
+          api.getSettings()
         ]);
         setAllTeams(teamData);
         setUsers(userData);
@@ -407,6 +409,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
         setProblems(Array.isArray(ps) ? ps : []);
         setThemes(Array.isArray(themeData) ? themeData : []);
         setJudgePanels(Array.isArray(panelData) ? panelData : []);
+        setResultsDeclared(Boolean(settingsData?.resultsDeclared));
         setSelectedThemeId((current) => {
           if (themeData?.some((t) => t.id === current)) return current;
           return themeData?.[0]?.id ?? null;
@@ -797,6 +800,34 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     });
   }
 
+  async function toggleResultsDeclared() {
+    const next = !resultsDeclared;
+    if (next) {
+      if (
+        !window.confirm(
+          "Declare results on Ranked?\n\nStudents will see real scores and assigned judge panels."
+        )
+      ) {
+        return;
+      }
+    } else if (
+      !window.confirm(
+        "Hide results on Ranked?\n\nStudents will see score 00 and no panel assigned."
+      )
+    ) {
+      return;
+    }
+    await flash(async () => {
+      const settings = await api.updateSettings({ resultsDeclared: next });
+      setResultsDeclared(Boolean(settings?.resultsDeclared));
+      setNotice(
+        next
+          ? "Results declared — Ranked now shows scores and panels."
+          : "Results hidden — Ranked shows 00 and no panel."
+      );
+    });
+  }
+
   async function downloadPresentation(teamId) {
     await flash(async () => {
       const data = await api.getTeamPresentationDownloadUrl(teamId);
@@ -1172,6 +1203,28 @@ export default function AdminPanel({ adminUser, onSignOut }) {
             <button type="button" className="ap-btn ap-btn--ghost" onClick={loadCore} disabled={loading || saving || exporting || exportingPpts}>
               Refresh
             </button>
+            <label
+              className={`ap-results-toggle${resultsDeclared ? " is-on" : ""}`}
+              title={
+                resultsDeclared
+                  ? "Ranked shows scores and judge panels"
+                  : "Ranked shows 00 and no panel until you declare"
+              }
+            >
+              <span className="ap-results-toggle__copy">
+                <span className="ap-results-toggle__label">Results declared</span>
+                <span className="ap-results-toggle__state">{resultsDeclared ? "ON" : "OFF"}</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={resultsDeclared}
+                disabled={loading || saving || exporting || exportingPpts}
+                onChange={() => {
+                  void toggleResultsDeclared();
+                }}
+              />
+              <span className="ap-results-toggle__track" aria-hidden="true" />
+            </label>
           </div>
         </header>
 

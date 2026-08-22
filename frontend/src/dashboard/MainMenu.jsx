@@ -110,7 +110,7 @@ function readProfile() {
 export default function MainMenu() {
   const navigate = useNavigate();
   const preferred = consumePreferredMenuTab();
-  const [activeTab, setActiveTab] = useState(preferred || 'home');
+  const [activeTab, setActiveTab] = useState(preferred || 'ranks');
   const [squadIntent, setSquadIntent] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profile, setProfile] = useState(() => readProfile());

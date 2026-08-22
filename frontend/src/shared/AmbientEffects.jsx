@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import './ambient.css';
+import { api } from '../lib/api';
+import resultsMusic from '../dashboard/assets/bia-we-on-go.mp3';
 
 const MUTE_KEY = 'sihAudioMuted';
+const DEFAULT_MUSIC = '/bgmusicvalo.m4a';
 
 /**
  * App-wide custom cursor + background music.
  * Stays mounted across all routes so the track never restarts/stops on navigation.
+ * Default loop until results are declared, then BIA — We On Go.
  */
 export default function AmbientEffects() {
   const ringRef = useRef(null);
@@ -20,8 +24,10 @@ export default function AmbientEffects() {
   // Auth forms need the native cursor — custom ring was hiding the OS pointer
   const onAuth = pathname === '/signin' || pathname === '/signup';
 
-  const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true');
+  const [muted, setMuted] = useState(false);
+  const [resultsDeclared, setResultsDeclared] = useState(false);
   const playingRef = useRef(false);
+  const trackSrc = resultsDeclared ? resultsMusic : DEFAULT_MUSIC;
 
   // Custom cursor — landing + app chrome; disabled on auth for visibility
   useEffect(() => {
@@ -87,12 +93,31 @@ export default function AmbientEffects() {
     };
   }, [onAuth]);
 
-  // Keep / resume music
+  useEffect(() => {
+    let cancelled = false;
+    const pull = async () => {
+      try {
+        const settings = await api.getAppSettings();
+        if (!cancelled) setResultsDeclared(Boolean(settings?.resultsDeclared));
+      } catch {
+        if (!cancelled) setResultsDeclared(false);
+      }
+    };
+    void pull();
+    const timer = setInterval(pull, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  // Start / resume music from the beginning on each page load (refresh).
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return undefined;
 
     audio.loop = true;
+    audio.currentTime = 0;
 
     if (muted) {
       audio.pause();
@@ -103,8 +128,9 @@ export default function AmbientEffects() {
     const events = ['click', 'touchstart', 'scroll', 'mousemove', 'keydown'];
 
     const tryPlay = () => {
-      if (muted || !audio.paused) {
-        playingRef.current = !audio.paused;
+      if (muted) return;
+      if (!audio.paused) {
+        playingRef.current = true;
         return;
       }
       const promise = audio.play();
@@ -121,7 +147,7 @@ export default function AmbientEffects() {
     tryPlay();
     events.forEach((evt) => window.addEventListener(evt, tryPlay, { passive: true }));
     return () => events.forEach((evt) => window.removeEventListener(evt, tryPlay));
-  }, [muted, pathname]);
+  }, [muted, trackSrc]);
 
   const toggleMute = (e) => {
     e.stopPropagation();
@@ -147,7 +173,7 @@ export default function AmbientEffects() {
 
   return (
     <>
-      <audio ref={audioRef} src="/bgmusicvalo.m4a" loop preload="auto" />
+      <audio ref={audioRef} src={trackSrc} loop preload="auto" autoPlay />
 
       <div className={`audio-dock${onDashboard ? ' audio-dock--dash' : ''}`}>
         <button

@@ -7,7 +7,7 @@ import { requireRole } from "../../middlewares/rbac.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { sendData } from "../../utils/apiResponse.js";
 import { HttpError } from "../../utils/httpError.js";
-import { getSystemStatusSnapshot } from "../../metrics/systemMetrics.js";
+import { readAppSettings, writeAppSettings } from "../../utils/appSettings.js";
 import { emailAnnouncement, emailTeamStatusChange } from "../../services/emailService.js";
 import {
   agentLocksCollection,
@@ -92,7 +92,8 @@ import {
   updateTeamJudgeScoresSchema,
   updateTeamScoreSchema,
   updateTeamStatusSchema,
-  updateTeamWinnerSchema
+  updateTeamWinnerSchema,
+  updateAppSettingsSchema
 } from "./admin.validation.js";
 import { randomUUID } from "crypto";
 import { createRequire } from "node:module";
@@ -130,6 +131,30 @@ adminRouter.get("/admin/system-status", async (_req, res, next) => {
     next(error);
   }
 });
+
+adminRouter.get("/admin/settings", async (_req, res, next) => {
+  try {
+    sendData(res, await readAppSettings());
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.patch(
+  "/admin/settings",
+  validate({ body: updateAppSettingsSchema }),
+  async (req, res, next) => {
+    try {
+      const settings = await writeAppSettings({
+        resultsDeclared: Boolean(req.body.resultsDeclared)
+      });
+      invalidateDirectoryTeamCaches();
+      sendData(res, settings);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 function filterByState(team: { state?: TeamState } | TeamDoc, state?: TeamState) {
   if (!state) return true;

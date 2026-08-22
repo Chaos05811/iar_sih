@@ -127,6 +127,6 @@ export function consumePreferredMenuTab() {
 
 export function routeAfterAuth(user) {
   if (!user?.agentCardId) return '/agent-select';
-  setPreferredMenuTab('home');
+  setPreferredMenuTab('ranks');
   return '/menu';
 }

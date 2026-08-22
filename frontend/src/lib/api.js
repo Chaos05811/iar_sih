@@ -63,6 +63,9 @@ export const api = {
       method: 'POST',
     });
   },
+  getAppSettings() {
+    return apiRequest('/settings');
+  },
   getTeams(params = {}) {
     const query = new URLSearchParams();
     if (params.state) query.set('state', params.state);

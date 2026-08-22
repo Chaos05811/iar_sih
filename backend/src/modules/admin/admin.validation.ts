@@ -37,6 +37,10 @@ export const updateTeamWinnerSchema = z.object({
   isWinner: z.boolean()
 });
 
+export const updateAppSettingsSchema = z.object({
+  resultsDeclared: z.boolean()
+});
+
 const judgeNameSchema = z.object({
   name: z.string().trim().min(2).max(80)
 });

@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './competitive.css';
 import './ranked.css';
 import PlayerCard from '../shared/PlayerCard';
 import { AGENTS } from '../agent-select/agents';
 import { api } from '../lib/api';
+import RankedFireworks from './RankedFireworks';
 
 const SQUAD_SIZE = 6;
 const FILL_ORDER = [2, 3, 1, 4, 0, 5];
@@ -163,6 +164,9 @@ export default function RankedPage() {
   const [loading, setLoading] = useState(!lastRankedTeams);
   const [error, setError] = useState('');
   const [expandedTeamId, setExpandedTeamId] = useState(null);
+  const [showFireworks, setShowFireworks] = useState(false);
+
+  const hideFireworks = useCallback(() => setShowFireworks(false), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,8 +174,12 @@ export default function RankedPage() {
       if (!lastRankedTeams) setLoading(true);
       setError('');
       try {
-        const approved = await api.getTeams({ state: 'APPROVED' });
+        const [approved, settings] = await Promise.all([
+          api.getTeams({ state: 'APPROVED' }),
+          api.getAppSettings().catch(() => ({ resultsDeclared: false })),
+        ]);
         if (cancelled) return;
+        if (settings?.resultsDeclared) setShowFireworks(true);
 
         const mapped = (approved || []).map(mapApprovedTeam);
         const qualified = mapped
@@ -224,6 +232,7 @@ export default function RankedPage() {
       <div className="cq-bg" />
       <div className="cq-bg-grid" />
       <div className="cq-scan" />
+      {showFireworks && <RankedFireworks onDone={hideFireworks} />}
 
       <main className="cq-body rk-body">
         <section className="rk-podium">
@@ -249,7 +258,10 @@ export default function RankedPage() {
           <div className="rk-section-head">
             <span className="rk-eyebrow">// Approved Squads</span>
             <h2>Qualified Teams</h2>
-            <p>Tap a squad to expand judge panel marks. Total score stays on the card.</p>
+            <p>
+              Scores and judge panels appear after results are declared. Until then every squad
+              shows 00 and no panel.
+            </p>
           </div>
 
           {loading && <div className="rk-empty">Loading qualified teams…</div>}
@@ -264,6 +276,7 @@ export default function RankedPage() {
               <div className="rk-teams-grid">
                 {teamRosters.map(({ team, slots }) => {
                   const isExpanded = expandedTeamId === team.id;
+                  const hasPanel = Boolean(team.judgePanel);
                   return (
                     <article
                       key={team.id}
@@ -273,14 +286,19 @@ export default function RankedPage() {
                         type="button"
                         className="rk-team-toggle"
                         aria-expanded={isExpanded}
-                        onClick={() => toggleTeamCard(team.id)}
+                        onClick={() => {
+                          if (!hasPanel) return;
+                          toggleTeamCard(team.id);
+                        }}
                       >
                         <div className="rk-team-head">
                           <div>
                             <span className="rk-team-eyebrow">// Squad</span>
                             <h3>{team.name}</h3>
                             <span className="rk-team-meta">
-                              Tap to {isExpanded ? 'collapse' : 'view judge marks'}
+                              {hasPanel
+                                ? `Tap to ${isExpanded ? 'collapse' : 'view judge marks'}`
+                                : 'No panel assigned'}
                             </span>
                           </div>
                           <span
@@ -295,7 +313,7 @@ export default function RankedPage() {
                         )}
                       </button>
 
-                      {isExpanded && (
+                      {isExpanded && hasPanel && (
                         <div className="rk-judge-inline">
                           <div className="rk-judge-inline__label">
                             {team.judgePanel?.serialLabel || 'Judge panel'}
@@ -311,9 +329,7 @@ export default function RankedPage() {
                             </ul>
                           ) : (
                             <p className="rk-judge-inline__empty">
-                              {team.judgePanel
-                                ? 'No individual judge marks saved yet.'
-                                : 'No judge panel assigned yet.'}
+                              No individual judge marks saved yet.
                             </p>
                           )}
                         </div>

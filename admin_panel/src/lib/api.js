@@ -210,5 +210,14 @@ export const api = {
   },
   getSystemStatus() {
     return apiRequest("/admin/system-status");
+  },
+  getSettings() {
+    return apiRequest("/admin/settings");
+  },
+  updateSettings(body) {
+    return apiRequest("/admin/settings", {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    });
   }
 };

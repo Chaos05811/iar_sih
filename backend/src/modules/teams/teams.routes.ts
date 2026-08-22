@@ -42,6 +42,7 @@ import type {
   TeamRequestDoc,
   UserDoc
 } from "../../types/models.js";
+import { readAppSettings, redactPublicTeamResults } from "../../utils/appSettings.js";
 import { commitTeamCode, findAvailableTeamCode } from "../../utils/teamCodes.js";
 import {
   assertTeamNameAvailable,
@@ -85,6 +86,14 @@ import { computeProblemStatementNumber, sanitizeStaleTeamChallengeSubmission } f
 export const teamsRouter = Router();
 
 teamsRouter.use(authMiddleware, requireUser);
+
+teamsRouter.get("/settings", readRateLimit, async (_req, res, next) => {
+  try {
+    sendData(res, await readAppSettings());
+  } catch (error) {
+    next(error);
+  }
+});
 
 function requestFromSnap(snapshot: FirebaseFirestore.DocumentSnapshot): TeamRequestDoc | null {
   if (!snapshot.exists) return null;
@@ -339,7 +348,8 @@ teamsRouter.get("/teams", readRateLimit, validate({ query: listTeamsQuerySchema 
     if (requestedState === "APPROVED" && !query.hasVacancy) {
       const cached = getCachedApprovedTeams<Awaited<ReturnType<typeof withJudgeBreakdown>>>();
       if (cached) {
-        sendData(res, cached);
+        const { resultsDeclared } = await readAppSettings();
+        sendData(res, resultsDeclared ? cached : cached.map((team) => redactPublicTeamResults(team)));
         return;
       }
     } else {
@@ -373,7 +383,8 @@ teamsRouter.get("/teams", readRateLimit, validate({ query: listTeamsQuerySchema 
     if (requestedState === "APPROVED" && !query.hasVacancy) {
       const payload = await withJudgeBreakdown(light);
       setCachedApprovedTeams(payload);
-      sendData(res, payload);
+      const { resultsDeclared } = await readAppSettings();
+      sendData(res, resultsDeclared ? payload : payload.map((team) => redactPublicTeamResults(team)));
       return;
     }
 

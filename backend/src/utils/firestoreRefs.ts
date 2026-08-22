@@ -11,6 +11,7 @@ export const announcementsCollection = firestore.collection("announcements");
 export const problemStatementsCollection = firestore.collection("problemStatements");
 export const themesCollection = firestore.collection("themes");
 export const judgePanelsCollection = firestore.collection("judgePanels");
+export const settingsCollection = firestore.collection("settings");
 export const agentLocksCollection = firestore.collection("agentLocks");
 
 export function normalizeEmail(email: string) {

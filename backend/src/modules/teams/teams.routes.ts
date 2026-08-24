@@ -33,7 +33,8 @@ import {
   isProblemStatementLive,
   publicJudgePanel,
   publicTeam,
-  publicTeamLight
+  publicTeamLight,
+  sortTeamsByScoreDesc
 } from "../../utils/serializers.js";
 import type {
   JudgePanelDoc,
@@ -349,7 +350,8 @@ teamsRouter.get("/teams", readRateLimit, validate({ query: listTeamsQuerySchema 
       const cached = getCachedApprovedTeams<Awaited<ReturnType<typeof withJudgeBreakdown>>>();
       if (cached) {
         const { resultsDeclared } = await readAppSettings();
-        sendData(res, resultsDeclared ? cached : cached.map((team) => redactPublicTeamResults(team)));
+        const ordered = sortTeamsByScoreDesc(cached);
+        sendData(res, resultsDeclared ? ordered : ordered.map((team) => redactPublicTeamResults(team)));
         return;
       }
     } else {
@@ -376,12 +378,15 @@ teamsRouter.get("/teams", readRateLimit, validate({ query: listTeamsQuerySchema 
       teams = teams.filter((team) => memberCountOf(team) < (team.maxSize || TEAM_MAX_SIZE));
     }
 
-    const light = teams
-      .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
-      .map(publicTeamLight);
+    const light =
+      requestedState === "APPROVED"
+        ? sortTeamsByScoreDesc(teams.map(publicTeamLight))
+        : teams
+            .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
+            .map(publicTeamLight);
 
     if (requestedState === "APPROVED" && !query.hasVacancy) {
-      const payload = await withJudgeBreakdown(light);
+      const payload = light;
       setCachedApprovedTeams(payload);
       const { resultsDeclared } = await readAppSettings();
       sendData(res, resultsDeclared ? payload : payload.map((team) => redactPublicTeamResults(team)));

@@ -1013,6 +1013,20 @@ button {
   gap: 10px;
 }
 
+.ap-cutoff {
+  margin: 6px 0;
+  padding: 12px 14px;
+  text-align: center;
+  font-family: var(--ap-font-display);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 0.95rem;
+  color: #ffb4b4;
+  border: 1px dashed rgba(255, 120, 120, 0.4);
+  background: rgba(40, 10, 14, 0.4);
+}
+
 .ap-score-card {
   display: flex;
   flex-wrap: wrap;

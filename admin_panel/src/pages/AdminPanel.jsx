@@ -7,7 +7,6 @@ const NAV = [
   { id: "players", label: "Players", hint: "Directory" },
   { id: "announcements", label: "Announcements", hint: "Broadcast" },
   { id: "scores", label: "Scores", hint: "Ranked feed" },
-  { id: "panels", label: "Judge Panels", hint: "Scoring rooms" },
   { id: "winners", label: "Winner", hint: "Results podium" },
   { id: "problems", label: "Problem Statements", hint: "Challenges" },
   { id: "system", label: "System Status", hint: "Ops live" }
@@ -39,7 +38,7 @@ function formatMbps(value) {
   return `${Number(value).toFixed(1)} Mbps`;
 }
 
-const JUDGE_SCORE_MAX = 25;
+const QUALIFIED_MIN_SCORE = 63;
 const MAX_JUDGES_PER_PANEL = 5;
 
 const TEAM_FILTERS = ["PENDING", "APPROVED", "REJECTED", "DRAFT", "ALL"];
@@ -156,77 +155,26 @@ function TeamSubmissionPanel({ team, problems, saving, onDownloadPpt, showChange
   );
 }
 
-function TeamJudgeScoring({
-  team,
-  panels,
-  drafts,
-  saving,
-  onAssignPanel,
-  onDraftChange,
-  onSaveScores
-}) {
-  const panel = panels.find((p) => p.id === team.judgePanelId) || null;
-  const judgeDrafts = drafts[team.id] || {};
-  const total = panel
-    ? panel.judges.reduce((sum, j) => {
-        const n = Number(judgeDrafts[j.id]);
-        return sum + (Number.isFinite(n) ? Math.max(0, Math.min(JUDGE_SCORE_MAX, Math.floor(n))) : 0);
-      }, 0)
-    : 0;
-
+function TeamScoreEditor({ team, draft, saving, onDraftChange, onSave }) {
+  const score = Number(draft);
+  const qualified = Number.isFinite(score) && score >= QUALIFIED_MIN_SCORE;
   return (
-    <div className="ap-judge-score">
-      <label className="ap-field">
-        <span>Judge panel</span>
-        <select
-          value={team.judgePanelId || ""}
-          disabled={saving || panels.length === 0}
-          onChange={(e) => onAssignPanel(team.id, e.target.value || null)}
-        >
-          <option value="">{panels.length ? "Select panel…" : "No panels yet"}</option>
-          {panels.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.serialLabel || `Panel ${String(p.serialNumber).padStart(2, "0")}`}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {panel ? (
-        <>
-          <div className="ap-judge-score-list">
-            {panel.judges.map((judge) => (
-              <div key={judge.id} className="ap-judge-score-row">
-                <span className="ap-judge-score-name">{judge.name}</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={JUDGE_SCORE_MAX}
-                  value={judgeDrafts[judge.id] ?? "0"}
-                  disabled={saving}
-                  onChange={(e) => onDraftChange(team.id, judge.id, e.target.value)}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="ap-judge-score-foot">
-            <strong>
-              Total · {String(total).padStart(2, "0")}
-              <span className="ap-muted"> / {panel.judges.length * JUDGE_SCORE_MAX}</span>
-            </strong>
-            <button
-              type="button"
-              className="ap-btn"
-              disabled={saving}
-              onClick={() => onSaveScores(team.id)}
-            >
-              Save scores
-            </button>
-          </div>
-        </>
-      ) : (
-        <p className="ap-muted">Choose a panel to enter per-judge marks (0–{JUDGE_SCORE_MAX}).</p>
-      )}
+    <div className="ap-score-row">
+      <input
+        type="number"
+        min={0}
+        max={9999}
+        value={draft ?? String(team.score ?? 0)}
+        disabled={saving}
+        aria-label={`Score for ${team.name}`}
+        onChange={(e) => onDraftChange(team.id, e.target.value)}
+      />
+      <button type="button" className="ap-btn" disabled={saving} onClick={() => onSave(team.id)}>
+        Save score
+      </button>
+      <span className={qualified ? "ap-badge ap-badge--approved" : "ap-muted"}>
+        {qualified ? "Qualified" : `Not qualified (< ${QUALIFIED_MIN_SCORE})`}
+      </span>
     </div>
   );
 }
@@ -282,7 +230,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
   const [detailLoading, setDetailLoading] = useState(false);
   const [rejectMode, setRejectMode] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [judgeScoreDrafts, setJudgeScoreDrafts] = useState({});
+  const [scoreDrafts, setScoreDrafts] = useState({});
   const [resultsDeclared, setResultsDeclared] = useState(false);
   const [announcementForm, setAnnouncementForm] = useState({
     title: "",
@@ -422,25 +370,12 @@ export default function AdminPanel({ adminUser, onSignOut }) {
               : teamData.filter((t) => t.state === nextTeamFilter);
           return filtered[0]?.id ?? null;
         });
-        setJudgeScoreDrafts((prev) => {
+        setScoreDrafts((prev) => {
           const next = { ...prev };
-          const panelsById = new Map((panelData || []).map((p) => [p.id, p]));
           teamData
             .filter((t) => t.state === "APPROVED")
             .forEach((t) => {
-              const panel = t.judgePanelId ? panelsById.get(t.judgePanelId) : null;
-              if (!panel) {
-                next[t.id] = {};
-                return;
-              }
-              const existing = Object.fromEntries(
-                (t.judgeScores || []).map((s) => [s.judgeId, String(s.value ?? 0)])
-              );
-              const row = {};
-              panel.judges.forEach((j) => {
-                row[j.id] = existing[j.id] ?? "0";
-              });
-              next[t.id] = row;
+              next[t.id] = String(t.score ?? 0);
             });
           return next;
         });
@@ -504,18 +439,8 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       .then((team) => {
         if (cancelled) return;
         setSelectedTeam(team);
-        if (team?.state === "APPROVED" && team.judgePanelId) {
-          const panel = judgePanels.find((p) => p.id === team.judgePanelId);
-          if (panel) {
-            const existing = Object.fromEntries(
-              (team.judgeScores || []).map((s) => [s.judgeId, String(s.value ?? 0)])
-            );
-            const row = {};
-            panel.judges.forEach((j) => {
-              row[j.id] = existing[j.id] ?? "0";
-            });
-            setJudgeScoreDrafts((d) => ({ ...d, [team.id]: row }));
-          }
+        if (team?.state === "APPROVED") {
+          setScoreDrafts((d) => ({ ...d, [team.id]: String(team.score ?? 0) }));
         }
       })
       .catch((err) => {
@@ -531,7 +456,7 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     return () => {
       cancelled = true;
     };
-  }, [selectedTeamId, judgePanels]);
+  }, [selectedTeamId]);
 
   async function flash(fn) {
     setSaving(true);
@@ -632,62 +557,28 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     });
   }
 
-  async function assignTeamPanel(teamId, judgePanelId) {
+  function setScoreDraft(teamId, value) {
+    setScoreDrafts((d) => ({ ...d, [teamId]: value }));
+  }
+
+  async function saveTeamScore(teamId) {
+    const raw = scoreDrafts[teamId];
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 9999) {
+      setError("Enter a score from 0 to 9999.");
+      return;
+    }
     await flash(async () => {
-      const updated = await api.assignTeamJudgePanel(teamId, { judgePanelId });
+      const updated = await api.updateTeamScore(teamId, { score: Math.floor(n) });
       mergeTeamLocal(updated);
       setSelectedTeam((cur) => (cur?.id === updated.id ? { ...cur, ...updated } : cur));
-      const panel = judgePanels.find((p) => p.id === updated.judgePanelId);
-      const row = {};
-      (panel?.judges || []).forEach((j) => {
-        row[j.id] = "0";
-      });
-      setJudgeScoreDrafts((d) => ({ ...d, [updated.id]: row }));
+      setScoreDrafts((d) => ({ ...d, [updated.id]: String(updated.score ?? 0) }));
+      const qualified = (updated.score ?? 0) >= QUALIFIED_MIN_SCORE;
       setNotice(
-        updated.judgePanelId
-          ? `${updated.name} assigned to ${panel?.serialLabel || "panel"}.`
-          : `Panel cleared for ${updated.name}.`
+        `Score saved for ${updated.name}: ${updated.scoreLabel}${
+          qualified ? " · qualified" : " · not qualified"
+        }.`
       );
-    });
-  }
-
-  function setJudgeDraft(teamId, judgeId, value) {
-    setJudgeScoreDrafts((d) => ({
-      ...d,
-      [teamId]: { ...(d[teamId] || {}), [judgeId]: value }
-    }));
-  }
-
-  async function saveJudgeScores(teamId) {
-    const team = allTeams.find((t) => t.id === teamId) || selectedTeam;
-    if (!team?.judgePanelId) {
-      setError("Assign a judge panel first.");
-      return;
-    }
-    const panel = judgePanels.find((p) => p.id === team.judgePanelId);
-    if (!panel) {
-      setError("Assigned panel was not found. Refresh and try again.");
-      return;
-    }
-    const drafts = judgeScoreDrafts[teamId] || {};
-    const scores = [];
-    for (const judge of panel.judges) {
-      const n = Number(drafts[judge.id]);
-      if (!Number.isFinite(n) || n < 0 || n > JUDGE_SCORE_MAX) {
-        setError(`Enter 0–${JUDGE_SCORE_MAX} for ${judge.name}.`);
-        return;
-      }
-      scores.push({ judgeId: judge.id, value: Math.floor(n) });
-    }
-    await flash(async () => {
-      const updated = await api.updateTeamJudgeScores(teamId, { scores });
-      mergeTeamLocal(updated);
-      setSelectedTeam((cur) => (cur?.id === updated.id ? { ...cur, ...updated } : cur));
-      const row = Object.fromEntries(
-        (updated.judgeScores || []).map((s) => [s.judgeId, String(s.value ?? 0)])
-      );
-      setJudgeScoreDrafts((d) => ({ ...d, [updated.id]: row }));
-      setNotice(`Scores saved for ${updated.name}: total ${updated.scoreLabel}.`);
     });
   }
 
@@ -805,14 +696,14 @@ export default function AdminPanel({ adminUser, onSignOut }) {
     if (next) {
       if (
         !window.confirm(
-          "Declare results on Ranked?\n\nStudents will see real scores and assigned judge panels."
+          "Declare results on Ranked?\n\nStudents will see real scores. Teams at 63+ are qualified."
         )
       ) {
         return;
       }
     } else if (
       !window.confirm(
-        "Hide results on Ranked?\n\nStudents will see score 00 and no panel assigned."
+        "Hide results on Ranked?\n\nStudents will see score 00."
       )
     ) {
       return;
@@ -822,8 +713,8 @@ export default function AdminPanel({ adminUser, onSignOut }) {
       setResultsDeclared(Boolean(settings?.resultsDeclared));
       setNotice(
         next
-          ? "Results declared — Ranked now shows scores and panels."
-          : "Results hidden — Ranked shows 00 and no panel."
+          ? "Results declared — Ranked now shows scores."
+          : "Results hidden — Ranked shows 00."
       );
     });
   }
@@ -1207,8 +1098,8 @@ export default function AdminPanel({ adminUser, onSignOut }) {
               className={`ap-results-toggle${resultsDeclared ? " is-on" : ""}`}
               title={
                 resultsDeclared
-                  ? "Ranked shows scores and judge panels"
-                  : "Ranked shows 00 and no panel until you declare"
+                  ? "Ranked shows scores"
+                  : "Ranked shows 00 until you declare"
               }
             >
               <span className="ap-results-toggle__copy">
@@ -1406,14 +1297,12 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                         onChangePs={resetTeamProblemStatement}
                       />
                       <div className="ap-score-inline">
-                        <TeamJudgeScoring
+                        <TeamScoreEditor
                           team={selectedTeam}
-                          panels={judgePanels}
-                          drafts={judgeScoreDrafts}
+                          draft={scoreDrafts[selectedTeam.id]}
                           saving={saving}
-                          onAssignPanel={assignTeamPanel}
-                          onDraftChange={setJudgeDraft}
-                          onSaveScores={saveJudgeScores}
+                          onDraftChange={setScoreDraft}
+                          onSave={saveTeamScore}
                         />
                       </div>
                     </div>
@@ -1636,8 +1525,8 @@ export default function AdminPanel({ adminUser, onSignOut }) {
             <div>
                 <h3>Approved teams</h3>
                 <p className="ap-muted">
-                  Assign a judge panel, enter 0–{JUDGE_SCORE_MAX} per judge. Total feeds the student
-                  Ranked page.
+                  Enter a total score. Teams at {QUALIFIED_MIN_SCORE} or above are qualified.
+                  Ranked lists highest to lowest, then a cutoff for everyone below {QUALIFIED_MIN_SCORE}.
                 </p>
             </div>
           </div>
@@ -1650,9 +1539,13 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                 {approvedTeams
                   .slice()
                   .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.name.localeCompare(b.name))
-                  .map((team) => {
+                  .flatMap((team, idx, list) => {
                     const psMeta = problemStatementMeta(team, problems);
-                    return (
+                    const prev = idx > 0 ? list[idx - 1] : null;
+                    const showCutoff =
+                      (team.score ?? 0) < QUALIFIED_MIN_SCORE &&
+                      (!prev || (prev.score ?? 0) >= QUALIFIED_MIN_SCORE);
+                    const card = (
                     <div key={team.id} className="ap-score-card">
                       <div className="ap-score-card-main">
                         <strong>{team.name}</strong>
@@ -1682,17 +1575,22 @@ export default function AdminPanel({ adminUser, onSignOut }) {
                           )}
                 </div>
                       </div>
-                      <TeamJudgeScoring
+                      <TeamScoreEditor
                         team={team}
-                        panels={judgePanels}
-                        drafts={judgeScoreDrafts}
+                        draft={scoreDrafts[team.id]}
                         saving={saving}
-                        onAssignPanel={assignTeamPanel}
-                        onDraftChange={setJudgeDraft}
-                        onSaveScores={saveJudgeScores}
+                        onDraftChange={setScoreDraft}
+                        onSave={saveTeamScore}
                       />
                     </div>
                     );
+                    if (!showCutoff) return [card];
+                    return [
+                      <div key="qualify-cutoff" className="ap-cutoff" role="note">
+                        All the teams below are not qualified
+                      </div>,
+                      card
+                    ];
                   })}
               </div>
             )}

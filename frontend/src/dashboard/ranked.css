@@ -124,6 +124,21 @@
   gap: 14px 16px;
 }
 
+.rk-cutoff {
+  grid-column: 1 / -1;
+  margin: 8px 0 4px;
+  padding: 14px 16px;
+  text-align: center;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: clamp(1rem, 2.2vw, 1.25rem);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ffb4b4;
+  border: 1px dashed rgba(255, 120, 120, 0.45);
+  background: rgba(40, 10, 14, 0.55);
+}
+
 .rk-team-block {
   display: flex;
   flex-direction: column;

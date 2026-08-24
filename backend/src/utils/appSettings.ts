@@ -32,6 +32,7 @@ export function redactPublicTeamResults<T extends Record<string, unknown>>(team:
     score: 0,
     scoreLabel: "00",
     isWinner: false,
+    qualified: false,
     judgePanelId: null,
     judgeScores: [],
     judgePanel: null,

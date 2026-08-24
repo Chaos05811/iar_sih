@@ -11,6 +11,19 @@ import type {
 import type { TeamState } from "../config/constants.js";
 
 export const JUDGE_SCORE_MAX = 25;
+export const QUALIFIED_MIN_SCORE = 63;
+
+export function isQualifiedScore(score: unknown) {
+  return normalizeTeamScore(score) >= QUALIFIED_MIN_SCORE;
+}
+
+export function sortTeamsByScoreDesc<T extends { score?: unknown; name?: string }>(teams: T[]) {
+  return [...teams].sort((a, b) => {
+    const diff = normalizeTeamScore(b.score) - normalizeTeamScore(a.score);
+    if (diff !== 0) return diff;
+    return String(a.name || "").localeCompare(String(b.name || ""));
+  });
+}
 
 export function toIso(value: FirestoreDate) {
   if (!value) return null;
@@ -157,6 +170,7 @@ export function publicTeam(team: TeamWithPeople) {
     score,
     scoreLabel: formatTeamScore(score),
     isWinner: Boolean(team.isWinner),
+    qualified: isQualifiedScore(score),
     status: team.status,
     state: team.state,
     feedback: team.feedback,
@@ -220,6 +234,7 @@ export function publicTeamLight(team: TeamDoc) {
     score,
     scoreLabel: formatTeamScore(score),
     isWinner: Boolean(team.isWinner),
+    qualified: isQualifiedScore(score),
     status: team.status,
     state: deriveTeamState(team),
     feedback: team.feedback,

@@ -9,6 +9,7 @@ import RankedFireworks from './RankedFireworks';
 const SQUAD_SIZE = 6;
 const FILL_ORDER = [2, 3, 1, 4, 0, 5];
 const SLOT_TIER = ['sm', 'md', 'lg', 'lg', 'md', 'sm'];
+const QUALIFIED_MIN_SCORE = 63;
 
 const PODIUM_SLOTS = Array.from({ length: SQUAD_SIZE }, () => ({ status: 'empty' }));
 
@@ -38,23 +39,13 @@ function formatScore(value) {
 function mapApprovedTeam(apiTeam) {
   const leaderEmail = apiTeam.leader?.email;
   const score = apiTeam.score ?? 0;
-  const breakdown = Array.isArray(apiTeam.judgeBreakdown)
-    ? apiTeam.judgeBreakdown
-        .slice()
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-        .map((j) => ({
-          judgeId: j.judgeId,
-          name: j.name || 'Judge',
-          order: j.order ?? 0,
-          value: Number(j.value) || 0,
-        }))
-    : [];
   return {
     id: apiTeam.id,
     name: apiTeam.name,
     score,
     scoreLabel: apiTeam.scoreLabel || formatScore(score),
     isWinner: Boolean(apiTeam.isWinner),
+    qualified: Boolean(apiTeam.qualified) || score >= QUALIFIED_MIN_SCORE,
     reviewedAt: apiTeam.reviewedAt || null,
     createdAt: apiTeam.createdAt || null,
     leaderId: leaderEmail,
@@ -66,16 +57,6 @@ function mapApprovedTeam(apiTeam) {
     })),
     memberCount: apiTeam.memberCount ?? apiTeam.members?.length ?? 0,
     maxSize: apiTeam.maxSize || SQUAD_SIZE,
-    judgePanel: apiTeam.judgePanel
-      ? {
-          id: apiTeam.judgePanel.id,
-          serialNumber: apiTeam.judgePanel.serialNumber,
-          serialLabel:
-            apiTeam.judgePanel.serialLabel ||
-            `Panel ${String(apiTeam.judgePanel.serialNumber).padStart(2, '0')}`,
-        }
-      : null,
-    judgeBreakdown: breakdown,
   };
 }
 
@@ -154,16 +135,32 @@ function RosterGrid({ slots, emptyLabel = 'TBD', compact = false }) {
   );
 }
 
+function RankedTeamCard({ team, slots }) {
+  return (
+    <article className="rk-team-block">
+      <div className="rk-team-head">
+        <div>
+          <span className="rk-team-eyebrow">// Squad</span>
+          <h3>{team.name}</h3>
+        </div>
+        <span className="rk-team-score" aria-label={`Score ${team.scoreLabel}`}>
+          {team.scoreLabel}
+        </span>
+      </div>
+      <RosterGrid slots={slots} emptyLabel="Empty" compact />
+    </article>
+  );
+}
+
 /**
  * Ranked board — blank podium slots until final evaluation, then approved
- * full squads listed below. Tap a squad card to expand judge marks in-place
- * (same pattern as Openworld squad roster expand).
+ * full squads listed below with scores (highest first). Cutoff is 63.
  */
 export default function RankedPage() {
   const [teams, setTeams] = useState(() => lastRankedTeams || []);
   const [loading, setLoading] = useState(!lastRankedTeams);
   const [error, setError] = useState('');
-  const [expandedTeamId, setExpandedTeamId] = useState(null);
+  const [resultsDeclared, setResultsDeclared] = useState(false);
   const [showFireworks, setShowFireworks] = useState(false);
 
   const hideFireworks = useCallback(() => setShowFireworks(false), []);
@@ -179,6 +176,7 @@ export default function RankedPage() {
           api.getAppSettings().catch(() => ({ resultsDeclared: false })),
         ]);
         if (cancelled) return;
+        setResultsDeclared(Boolean(settings?.resultsDeclared));
         if (settings?.resultsDeclared) setShowFireworks(true);
 
         const mapped = (approved || []).map(mapApprovedTeam);
@@ -187,7 +185,6 @@ export default function RankedPage() {
           .sort((a, b) => {
             const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
             if (scoreDiff !== 0) return scoreDiff;
-            // Same score (incl. all still 0 before judging) → earliest approval first
             return teamJoinedAt(a) - teamJoinedAt(b) || a.name.localeCompare(b.name);
           });
 
@@ -216,16 +213,26 @@ export default function RankedPage() {
     () => teams.map((team) => ({ team, slots: slotsFromTeam(team) })),
     [teams]
   );
+  const qualifiedRosters = useMemo(
+    () =>
+      resultsDeclared
+        ? teamRosters.filter(({ team }) => (team.score ?? 0) >= QUALIFIED_MIN_SCORE)
+        : teamRosters,
+    [teamRosters, resultsDeclared]
+  );
+  const unqualifiedRosters = useMemo(
+    () =>
+      resultsDeclared
+        ? teamRosters.filter(({ team }) => (team.score ?? 0) < QUALIFIED_MIN_SCORE)
+        : [],
+    [teamRosters, resultsDeclared]
+  );
 
   const winnerTeam = useMemo(() => teams.find((t) => t.isWinner) || null, [teams]);
   const podiumSlots = useMemo(
     () => (winnerTeam ? slotsFromTeam(winnerTeam) : PODIUM_SLOTS),
     [winnerTeam]
   );
-
-  function toggleTeamCard(teamId) {
-    setExpandedTeamId((cur) => (cur === teamId ? null : teamId));
-  }
 
   return (
     <div className="rk-shell cq-shell">
@@ -257,10 +264,10 @@ export default function RankedPage() {
         <section className="rk-teams">
           <div className="rk-section-head">
             <span className="rk-eyebrow">// Approved Squads</span>
-            <h2>Qualified Teams</h2>
+            <h2>Approved Teams</h2>
             <p>
-              Scores and judge panels appear after results are declared. Until then every squad
-              shows 00 and no panel.
+              Scores appear after results are declared. Teams scoring {QUALIFIED_MIN_SCORE} or above
+              are qualified. Until then every squad shows 00.
             </p>
           </div>
 
@@ -274,69 +281,17 @@ export default function RankedPage() {
             !error &&
             teamRosters.length > 0 && (
               <div className="rk-teams-grid">
-                {teamRosters.map(({ team, slots }) => {
-                  const isExpanded = expandedTeamId === team.id;
-                  const hasPanel = Boolean(team.judgePanel);
-                  return (
-                    <article
-                      key={team.id}
-                      className={`rk-team-block${isExpanded ? ' is-expanded' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className="rk-team-toggle"
-                        aria-expanded={isExpanded}
-                        onClick={() => {
-                          if (!hasPanel) return;
-                          toggleTeamCard(team.id);
-                        }}
-                      >
-                        <div className="rk-team-head">
-                          <div>
-                            <span className="rk-team-eyebrow">// Squad</span>
-                            <h3>{team.name}</h3>
-                            <span className="rk-team-meta">
-                              {hasPanel
-                                ? `Tap to ${isExpanded ? 'collapse' : 'view judge marks'}`
-                                : 'No panel assigned'}
-                            </span>
-                          </div>
-                          <span
-                            className="rk-team-score"
-                            aria-label={`Score ${team.scoreLabel}`}
-                          >
-                            {team.scoreLabel}
-                          </span>
-                        </div>
-                        {!isExpanded && (
-                          <RosterGrid slots={slots} emptyLabel="Empty" compact />
-                        )}
-                      </button>
-
-                      {isExpanded && hasPanel && (
-                        <div className="rk-judge-inline">
-                          <div className="rk-judge-inline__label">
-                            {team.judgePanel?.serialLabel || 'Judge panel'}
-                          </div>
-                          {team.judgeBreakdown?.length ? (
-                            <ul className="rk-judge-inline__list">
-                              {team.judgeBreakdown.map((judge) => (
-                                <li key={judge.judgeId}>
-                                  <span>{judge.name}</span>
-                                  <strong>{formatScore(judge.value)}</strong>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="rk-judge-inline__empty">
-                              No individual judge marks saved yet.
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+                {qualifiedRosters.map(({ team, slots }) => (
+                  <RankedTeamCard key={team.id} team={team} slots={slots} />
+                ))}
+                {resultsDeclared && unqualifiedRosters.length > 0 && (
+                  <div className="rk-cutoff" role="note">
+                    All the teams below are not qualified
+                  </div>
+                )}
+                {unqualifiedRosters.map(({ team, slots }) => (
+                  <RankedTeamCard key={team.id} team={team} slots={slots} />
+                ))}
               </div>
             )}
         </section>

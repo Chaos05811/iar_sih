@@ -1,17 +1,1 @@
-{
 
-  "redirects": [
-
-    {
-
-      "source": "/(.*)",
-
-      "destination": "https://master.d192xk5uxysv16.amplifyapp.com/",
-
-      "permanent": true
-
-    }
-
-  ]
-
-}
